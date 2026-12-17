@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Outer Heaven · Announcements</title>
+<meta name="description" content="Notices and announcements for Outer Heaven [Remnant Division].">
+<meta property="og:title" content="Outer Heaven · Announcements">
+<meta property="og:description" content="Notices and announcements for Outer Heaven [Remnant Division].">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="uplink.png">
+<style>
+/* Same palette and type as the CCN site. */
+:root {
+  --bg: #07090a; --panel: #0d1112; --panel-2: #121819; --rule: #1f2a2a; --rule-hi: #2c3b3b;
+  --text: #d9e2df; --muted: #8a9a96; --green: #4ef08a;
+  --mono: "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+a { color: var(--green); text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 0 20px; }
+
+header .wrap { display: flex; align-items: center; gap: 14px; padding-top: 28px; padding-bottom: 28px; }
+header img { width: 40px; height: 40px; }
+header h1 { margin: 0; font-size: 18px; line-height: 1.3; }
+header h1 span { display: block; font-weight: 400; font-size: 14px; color: var(--muted); }
+header a { margin-left: auto; font-size: 15px; }
+
+.notice { background: var(--panel); border-block: 1px solid var(--rule); padding: 44px 0; }
+.notice h2 { margin: 0 0 12px; font: 500 14px/1.4 var(--mono); color: var(--green); }
+.notice .body { font-size: clamp(22px, 4.4vw, 32px); line-height: 1.35; font-weight: 600; text-wrap: pretty; }
+.notice .sub { margin: 0 0 8px; color: var(--muted); }
+.notice time { display: block; margin-top: 16px; }
+
+main { padding-top: 16px; padding-bottom: 72px; }
+article { padding: 36px 0; border-bottom: 1px solid var(--rule); scroll-margin-top: 12px; }
+article h2 { margin: 0; font-size: 26px; line-height: 1.25; overflow-wrap: anywhere; }
+time { font-size: 14px; color: var(--muted); }
+.stamp { color: var(--muted); text-decoration: none; }
+.stamp:hover time { color: var(--text); text-decoration: underline; }
+.note { color: var(--muted); padding: 36px 0; margin: 0; }
+
+.body { overflow-wrap: anywhere; }
+article .body { margin-top: 14px; }
+.body > :first-child { margin-top: 0; }
+.body > :last-child { margin-bottom: 0; }
+.body :is(h1, h2, h3, h4) { font-size: 19px; margin: 26px 0 8px; }
+.body img, .body video { max-width: 100%; height: auto; }
+.body blockquote { margin: 0 0 16px; padding-left: 16px; border-left: 2px solid var(--rule-hi); color: var(--muted); }
+.body code { font: 0.88em var(--mono); background: var(--panel-2); padding: 0.1em 0.35em; }
+.body pre { background: var(--panel-2); padding: 14px; overflow-x: auto; line-height: 1.5; }
+.body pre code { background: none; padding: 0; }
+.body table { display: block; overflow-x: auto; border-collapse: collapse; }
+.body :is(th, td) { border: 1px solid var(--rule-hi); padding: 6px 10px; text-align: left; }
+
+details { padding: 28px 0; }
+summary { cursor: pointer; color: var(--muted); }
+summary:hover { color: var(--text); }
+details .old { padding: 18px 0; border-bottom: 1px solid var(--rule); }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <img src="uplink.png" alt="">
+  <h1>Outer Heaven <span>Remnant Division</span></h1>
+  <a href="https://discord.gg/By6V7quSFK">Join the Discord</a>
+</div></header>
+<section class="notice" id="notice" hidden></section>
+<main class="wrap" id="feed"><p class="note">Loading…</p></main>
+<noscript><p class="note wrap">This page needs JavaScript turned on.</p></noscript>
+
+<script>
+// Posts are this repo's open issues. Only issues opened by AUTHOR are shown, so
+// other people can't post here. A title of "Notice" or "Notice: ..." goes in the banner.
+const REPO = "RemnantActual/MessageBoard";
+const AUTHOR = "RemnantActual";
+const CACHE = "oh-announcements";
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const NOTICE = /^\s*notice\s*(?::|$)\s*/i;
+const day = (iso) => `<time datetime="${esc(iso)}">${new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}</time>`;
+
+async function load() {
+  // The "html" media type returns each post already rendered and sanitised by GitHub.
+  const res = await fetch(`https://api.github.com/repos/${REPO}/issues?state=open&creator=${AUTHOR}&per_page=100`, {
+    headers: { Accept: "application/vnd.github.html+json" }
+  });
+  if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+  return (await res.json())
+    .filter((i) => !i.pull_request && i.user.login === AUTHOR)
+    .map((i) => ({ id: i.number, title: i.title, html: i.body_html || "", at: i.created_at }));
+}
+
+function render(posts) {
+  const notices = posts.filter((p) => NOTICE.test(p.title));
+  const news = posts.filter((p) => !NOTICE.test(p.title));
+  // "Notice: text" with no body uses the title as the message.
+  const noticeHtml = (p) => {
+    const title = esc(p.title.replace(NOTICE, ""));
+    return p.html ? `${title ? `<p class="sub">${title}</p>` : ""}<div class="body">${p.html}</div>` : `<div class="body">${title}</div>`;
+  };
+  const banner = document.getElementById("notice");
+  banner.hidden = !notices.length;
+  if (notices.length) banner.innerHTML = `<div class="wrap"><h2>Notice</h2>${noticeHtml(notices[0])}${day(notices[0].at)}</div>`;
+
+  document.getElementById("feed").innerHTML =
+    (news.map((p) => `<article id="post-${p.id}"><h2>${esc(p.title)}</h2>
+      <a class="stamp" href="#post-${p.id}">${day(p.at)}</a>${p.html ? `<div class="body">${p.html}</div>` : ""}</article>`).join("")
+      || `<p class="note">No announcements yet.</p>`) +
+    (notices.length > 1 ? `<details><summary>Earlier notices</summary>${notices.slice(1).map((p) => `<div class="old">${noticeHtml(p)}${day(p.at)}</div>`).join("")}</details>` : "");
+  // The browser looked for #post-N before the posts existed.
+  if (location.hash.startsWith("#post-")) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+}
+
+(async () => {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(CACHE)); } catch { /* storage blocked */ }
+  try {
+    const posts = await load();
+    render(posts);
+    try { localStorage.setItem(CACHE, JSON.stringify(posts)); } catch { /* storage blocked */ }
+  } catch {
+    if (saved) render(saved); // GitHub limits visitors to 60 loads an hour
+    else document.getElementById("feed").innerHTML = `<p class="note">Couldn't load the announcements. Try again in a few minutes.</p>`;
+  }
+})();
+</script>
+</body>
+</html>
