@@ -29,8 +29,10 @@ header h1 span { display: block; font-weight: 400; font-size: 14px; color: var(-
 header a { margin-left: auto; font-size: 15px; }
 
 .notice { background: var(--panel); border-block: 1px solid var(--rule); padding: 44px 0; }
-.notice h2 { margin: 0 0 12px; font: 500 14px/1.4 var(--mono); color: var(--green); }
-.notice .body { font-size: clamp(22px, 4.4vw, 32px); line-height: 1.35; font-weight: 600; text-wrap: pretty; }
+.notice .wrap > h2 { margin: 0 0 12px; font: 500 14px/1.4 var(--mono); color: var(--green); }
+.notice .body { font-size: clamp(22px, 4.4vw, 32px); line-height: 1.35; text-wrap: pretty; }
+.notice .body.long { font-size: 19px; line-height: 1.55; }
+.notice .body strong { font-weight: 800; }
 .notice .sub { margin: 0 0 8px; color: var(--muted); }
 .notice time { display: block; margin-top: 16px; }
 
@@ -40,13 +42,18 @@ article h2 { margin: 0; font-size: 26px; line-height: 1.25; overflow-wrap: anywh
 time { font-size: 14px; color: var(--muted); }
 .stamp { color: var(--muted); text-decoration: none; }
 .stamp:hover time { color: var(--text); text-decoration: underline; }
+article .tint { padding: 16px 20px; }
 .note { color: var(--muted); padding: 36px 0; margin: 0; }
 
 .body { overflow-wrap: anywhere; }
 article .body { margin-top: 14px; }
 .body > :first-child { margin-top: 0; }
 .body > :last-child { margin-bottom: 0; }
-.body :is(h1, h2, h3, h4) { font-size: 19px; margin: 26px 0 8px; }
+.body :is(h1, h2, h3, h4) { font-family: inherit; font-size: 1.1em; font-weight: 700; line-height: 1.3; color: inherit; margin: 1.3em 0 0.4em; }
+.body h1 { font-size: 1.4em; }
+.body h2 { font-size: 1.25em; }
+.body ins { text-underline-offset: 3px; }
+.body sub { font-size: 0.8em; vertical-align: baseline; color: var(--muted); }
 .body img, .body video { max-width: 100%; height: auto; }
 .body blockquote { margin: 0 0 16px; padding-left: 16px; border-left: 2px solid var(--rule-hi); color: var(--muted); }
 .body code { font: 0.88em var(--mono); background: var(--panel-2); padding: 0.1em 0.35em; }
@@ -59,6 +66,16 @@ details { padding: 28px 0; }
 summary { cursor: pointer; color: var(--muted); }
 summary:hover { color: var(--text); }
 details .old { padding: 18px 0; border-bottom: 1px solid var(--rule); }
+
+/* Banner colours; the names match COLORS in CCN's src/lib/site.js. */
+.purple { --c: #5f2d8f; } .blue { --c: #1c5299; } .green { --c: #17663b; } .orange { --c: #a6470d; }
+.red { --c: #a0202d; } .grey { --c: #48545a; } .gold { --c: #edbf2f; }
+.tint { background: var(--c); border-color: var(--c); --on: #fff; }
+.tint.gold { --on: #1b1500; }
+.tint, .tint :is(.wrap > h2, .sub, .stamp, a, time, .body *) { color: var(--on); }
+.tint .body blockquote { border-color: currentColor; }
+.tint .body :is(code, pre) { background: rgba(0, 0, 0, 0.25); color: inherit; }
+.tint.gold .body :is(code, pre) { background: rgba(0, 0, 0, 0.1); }
 </style>
 </head>
 <body>
@@ -83,31 +100,35 @@ const NOTICE = /^\s*notice\s*(?::|$)\s*/i;
 const day = (iso) => `<time datetime="${esc(iso)}">${new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}</time>`;
 
 async function load() {
-  // The "html" media type returns each post already rendered and sanitised by GitHub.
+  // The "full" media type returns each post rendered and sanitised by GitHub, plus
+  // the original text, whose hidden first line holds the banner colour.
   const res = await fetch(`https://api.github.com/repos/${REPO}/issues?state=open&creator=${AUTHOR}&per_page=100`, {
-    headers: { Accept: "application/vnd.github.html+json" }
+    headers: { Accept: "application/vnd.github.full+json" }
   });
   if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
   return (await res.json())
     .filter((i) => !i.pull_request && i.user.login === AUTHOR)
-    .map((i) => ({ id: i.number, title: i.title, html: i.body_html || "", at: i.created_at }));
+    .map((i) => ({ id: i.number, title: i.title, html: i.body_html || "", color: i.body?.match(/^<!-- color: (purple|blue|green|gold|orange|red|grey) -->/)?.[1], at: i.created_at }));
 }
 
 function render(posts) {
   const notices = posts.filter((p) => NOTICE.test(p.title));
   const news = posts.filter((p) => !NOTICE.test(p.title));
   // "Notice: text" with no body uses the title as the message.
+  const tint = (p) => (p.color ? `tint ${p.color}` : "");
+  const bodyHtml = (html) => `<div class="body${html.replace(/<[^>]+>/g, "").length > 240 ? " long" : ""}">${html}</div>`;
   const noticeHtml = (p) => {
     const title = esc(p.title.replace(NOTICE, ""));
-    return p.html ? `${title ? `<p class="sub">${title}</p>` : ""}<div class="body">${p.html}</div>` : `<div class="body">${title}</div>`;
+    return p.html ? `${title ? `<p class="sub">${title}</p>` : ""}${bodyHtml(p.html)}` : bodyHtml(title);
   };
   const banner = document.getElementById("notice");
   banner.hidden = !notices.length;
+  banner.className = `notice ${notices.length ? tint(notices[0]) : ""}`;
   if (notices.length) banner.innerHTML = `<div class="wrap"><h2>Notice</h2>${noticeHtml(notices[0])}${day(notices[0].at)}</div>`;
 
   document.getElementById("feed").innerHTML =
-    (news.map((p) => `<article id="post-${p.id}"><h2>${esc(p.title)}</h2>
-      <a class="stamp" href="#post-${p.id}">${day(p.at)}</a>${p.html ? `<div class="body">${p.html}</div>` : ""}</article>`).join("")
+    (news.map((p) => `<article id="post-${p.id}"><div class="${tint(p)}"><h2>${esc(p.title)}</h2>
+      <a class="stamp" href="#post-${p.id}">${day(p.at)}</a></div>${p.html ? `<div class="body">${p.html}</div>` : ""}</article>`).join("")
       || `<p class="note">No announcements yet.</p>`) +
     (notices.length > 1 ? `<details><summary>Earlier notices</summary>${notices.slice(1).map((p) => `<div class="old">${noticeHtml(p)}${day(p.at)}</div>`).join("")}</details>` : "");
   // The browser looked for #post-N before the posts existed.
