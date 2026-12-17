@@ -36,6 +36,17 @@ header nav { margin-left: auto; display: flex; gap: 4px 20px; font-size: 15px; t
 
 footer.wrap { padding-top: 32px; padding-bottom: 48px; font-size: 14px; color: var(--muted); }
 
+/* Active orders scroll by in a bar between the header and the tabs. */
+.orders { display: block; width: 100%; padding: 11px 0; border: solid var(--rule-hi); border-width: 1px 0; background: var(--panel); color: var(--green); font: 500 15px/1.5 var(--mono); text-align: left; white-space: nowrap; overflow: hidden; cursor: pointer; }
+.orders[hidden] { display: none; }
+.orders.tint { color: var(--on); background: var(--c); border-color: var(--c); }
+.orders > span { display: inline-flex; animation: orders linear infinite; will-change: transform; }
+.orders > span > span { flex: none; padding-right: 72px; }
+.orders b { font-weight: 800; text-transform: uppercase; }
+.orders time { font-size: inherit; color: inherit; } .orders[aria-pressed="true"] > span { animation-play-state: paused; } @media (hover: hover) { .orders:hover > span { animation-play-state: paused; } }
+@keyframes orders { to { transform: translateX(var(--step)); } }
+@media (prefers-reduced-motion: reduce) { .orders { padding: 11px 20px; white-space: normal; } .orders > span { display: inline; animation: none; } .orders [aria-hidden] { display: none; } }
+
 .tabs { border-bottom: 1px solid var(--rule); }
 .tabs .wrap { display: flex; gap: 28px; }
 .tabs a { padding: 12px 0; margin-bottom: -1px; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; }
@@ -61,16 +72,17 @@ a[aria-expanded="true"] .art::after { width: 10px; height: 10px; translate: none
 .lore { padding: 0; border-bottom: 1px solid var(--rule); scroll-margin-top: 12px; }
 .lore summary { padding: 18px 0; font-size: 21px; font-weight: 700; line-height: 1.3; color: var(--text); overflow-wrap: anywhere; }
 .lore .body { padding-bottom: 24px; }
-.group { margin: 32px 0 0; font-size: 26px; line-height: 1.25; }
-.group ~ .group { margin-top: 52px; }
-.job { padding: 0; border-bottom: 1px solid var(--rule); scroll-margin-top: 12px; }
-.job > summary { padding: 18px 0; font-size: 21px; line-height: 1.3; color: var(--text); }
-.job .body { padding-bottom: 24px; }
+.job { margin-top: 16px; padding: 0; border: 1px solid var(--rule-hi); background: var(--panel); scroll-margin-top: 12px; }
+.job > summary { position: relative; padding: 16px 56px 16px 18px; font-size: 21px; line-height: 1.3; color: var(--text); list-style: none; }
+.job > summary::-webkit-details-marker { display: none; }
+.job > summary::after { content: ""; position: absolute; right: 22px; top: 50%; width: 11px; height: 11px; margin-top: -9px; border: solid var(--green); border-width: 0 2px 2px 0; rotate: 45deg; }
+.job[open] > summary::after { margin-top: -3px; rotate: 225deg; }
+.job > summary:hover { background: var(--panel-2); }
+.job .body { padding: 4px 18px 18px; }
 .job h3 { display: inline; margin: 0; font-size: inherit; overflow-wrap: anywhere; }
 .job .state { display: block; margin-top: 4px; font-size: 14px; line-height: 1.65; color: var(--muted); }
 .job .state b { font-weight: 600; color: var(--text); }
 .job .state b.active { color: var(--green); }
-.group + .note { padding: 14px 0 0; }
 .month { margin: 36px 0 4px; font-size: 19px; }
 .songs { list-style: none; margin: 0; padding: 0; }
 .songs li { border-bottom: 1px solid var(--rule); padding: 12px 0; }
@@ -80,7 +92,7 @@ a[aria-expanded="true"] .art::after { width: 10px; height: 10px; translate: none
 .song time { white-space: nowrap; font-variant-numeric: tabular-nums; }
 a.song:hover b, a.today:hover h2 { text-decoration: underline; text-underline-offset: 3px; }
 .songs .caption { margin: 6px 0 2px 66px; font-size: 15px; line-height: 1.5; }
-@media (max-width: 520px) { .tabs .wrap { gap: 18px; font-size: 15px; } .tabs .more { display: none; } .today { grid-template-columns: 112px minmax(0, 1fr); gap: 16px; } }
+@media (max-width: 520px) { .tabs .wrap { gap: 18px; font-size: 15px; } .today { grid-template-columns: 112px minmax(0, 1fr); gap: 16px; } }
 
 .notice { background: var(--panel); border-block: 1px solid var(--rule); padding: 44px 0; }
 .notice .wrap > h2 { margin: 0 0 12px; font: 500 14px/1.4 var(--mono); color: var(--green); }
@@ -187,7 +199,8 @@ details .old { padding: 18px 0; border-bottom: 1px solid var(--rule); }
   <h1>Outer Heaven <span>Remnant Division</span></h1>
   <nav aria-label="Outer Heaven"><a href="https://remnantactual.github.io/CCN/">Server site</a><a href="https://discord.gg/By6V7quSFK">Join the Discord</a></nav>
 </div></header>
-<nav class="tabs" aria-label="Pages"><div class="wrap"><a href="#" id="tab-board">Notices</a><a href="#projects" id="tab-projects">Projects<span class="more"> &amp; Orders</span></a><a href="#songs" id="tab-songs">Song of the Day</a><a href="#lore" id="tab-lore">Lore</a></div></nav>
+<button type="button" class="orders" id="orders" hidden></button>
+<nav class="tabs" aria-label="Pages"><div class="wrap"><a href="#" id="tab-board">Notices</a><a href="#projects" id="tab-projects">Projects</a><a href="#songs" id="tab-songs">Song of the Day</a><a href="#lore" id="tab-lore">Lore</a></div></nav>
 <div id="board">
   <section class="notice" id="notice" hidden></section>
   <main class="wrap" id="feed"><p class="note">Loading…</p></main>
@@ -208,8 +221,8 @@ const CACHE = "oh-board-5";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const NOTICE = /^\s*notice\s*(?::|$)\s*/i;
 const LORE = /^\s*lore\s*:\s*/i; // "Lore: Title" goes on the Lore tab
-// "Project: Title" and "Order: Title" go on the Projects & Orders tab. Hidden lines
-// in the post set its status and, if it has one, its deadline.
+// "Project: Title" goes on the Projects tab, "Order: Title" in the scrolling bar.
+// Hidden lines in the post set its status and, if it has one, its deadline.
 const JOB = /^\s*(project|order)\s*:\s*/i;
 const STATUS = { active: "Active", planned: "Planned", paused: "On hold", done: "Done" };
 // CCN keeps the songs in one issue per year, one JSON line each:
@@ -379,7 +392,7 @@ function showTab() {
     document.getElementById(box).hidden = tab !== now;
     document.getElementById(`tab-${tab}`).setAttribute("aria-current", tab === now ? "page" : "false");
   }
-  document.title = `Outer Heaven · ${{ board: "Announcements", projects: "Projects & Orders", songs: "Song of the Day", lore: "Lore" }[now]}`;
+  document.title = `Outer Heaven · ${{ board: "Announcements", projects: "Projects", songs: "Song of the Day", lore: "Lore" }[now]}`;
 }
 addEventListener("hashchange", () => {
   showTab();
@@ -397,23 +410,19 @@ function openLinked() {
   target.scrollIntoView();
 }
 
-// Two lists, newest first, with anything done folded away under its list.
-function renderJobs(jobs) {
+// Newest first, with anything done folded away at the end.
+function renderProjects(jobs) {
   const box = document.getElementById("project-list");
-  const was = new Map([...box.querySelectorAll("details")].map((d) => [d.id, d.open])); // keep your place on a refresh
-  const fold = (id, start) => `id="${id}"${was.get(id) ?? start ? " open" : ""}`;
-  // A project on its own starts open, the same as the Lore tab.
-  const row = (p) => `<details class="job" ${fold(`project-${p.id}`, jobs.length === 1)}><summary><h3>${esc(p.title.replace(JOB, ""))}</h3>
+  const projects = jobs.filter((p) => /^\s*project/i.test(p.title));
+  const was = new Set([...box.querySelectorAll("details[open]")].map((d) => d.id)); // keep your place on a refresh
+  const fold = (id) => `id="${id}"${was.has(id) ? " open" : ""}`;
+  const row = (p) => `<details class="job" ${fold(`project-${p.id}`)}><summary><h3>${esc(p.title.replace(JOB, ""))}</h3>
     <span class="state"><b class="${p.status}">${STATUS[p.status]}</b>${p.due && p.status !== "done" ? ` · Due ${day(`${p.due}T12:00`)}` : ""}</span></summary>${p.html ? `<div class="body">${p.html}</div>` : ""}</details>`;
-  const list = (kind, heading, none) => {
-    const mine = jobs.filter((p) => p.title.match(JOB)[1].toLowerCase() === kind);
-    const order = Object.keys(STATUS);
-    const current = mine.filter((p) => p.status !== "done").sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
-    const done = mine.filter((p) => p.status === "done");
-    return `<h2 class="group">${heading}</h2>${current.map(row).join("") || `<p class="note">${none}</p>`}` +
-      (done.length ? `<details ${fold(`done-${kind}`, false)}><summary>Done (${done.length})</summary>${done.map(row).join("")}</details>` : "");
-  };
-  box.innerHTML = list("project", "Projects", "No active projects.") + list("order", "Orders", "No active orders.");
+  const order = Object.keys(STATUS);
+  const current = projects.filter((p) => p.status !== "done").sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
+  const done = projects.filter((p) => p.status === "done");
+  box.innerHTML = (current.map(row).join("") || `<p class="note">No active projects.</p>`) +
+    (done.length ? `<details ${fold("done-projects")}><summary>Done (${done.length})</summary>${done.map(row).join("")}</details>` : "");
   // Folding one away stops whatever is playing inside it.
   for (const d of box.querySelectorAll("details")) d.addEventListener("toggle", () => {
     if (d.open) return;
@@ -421,6 +430,37 @@ function renderJobs(jobs) {
     if (d.querySelector(".embed iframe[src*='autoplay=1']")) closePlayer?.();
   });
 }
+
+// The bar is only there while an order is active and its deadline hasn't passed.
+const bar = document.getElementById("orders");
+let barText = "";
+function renderOrders(jobs) {
+  const orders = jobs.filter((p) => /^\s*order/i.test(p.title) && p.status === "active" && !(p.due && new Date(`${p.due}T23:59:59`) < new Date()));
+  const plain = (html) => new DOMParser().parseFromString(html, "text/html").body.textContent.replace(/\s+/g, " ").trim();
+  const text = orders.map((p) => [`<b>Order: ${esc(p.title.replace(JOB, ""))}</b>`, esc(plain(p.html)), p.due && `Due ${day(`${p.due}T12:00`)}`].filter(Boolean).join(" · ")).join(" &nbsp;//&nbsp; ");
+  bar.hidden = !orders.length;
+  bar.className = `orders ${orders[0]?.color ? `tint ${orders[0].color}` : ""}`;
+  if (text === barText) return; // a refresh doesn't restart the scroll
+  barText = text;
+  bar.innerHTML = `<span><span>${text}</span></span>`;
+  fillBar();
+}
+// Repeats the text until it covers the screen, then moves along by one copy and starts over.
+function fillBar() {
+  const track = bar.firstChild;
+  if (bar.hidden || !track) return;
+  while (track.children.length > 1) track.lastChild.remove();
+  const width = track.firstChild.getBoundingClientRect().width;
+  for (let n = Math.ceil(innerWidth / width); n > 0; n--) {
+    const copy = track.firstChild.cloneNode(true);
+    copy.setAttribute("aria-hidden", "true");
+    track.append(copy);
+  }
+  track.style.setProperty("--step", `${-width}px`);
+  track.style.animationDuration = `${width / 70}s`;
+}
+bar.addEventListener("click", () => bar.setAttribute("aria-pressed", bar.getAttribute("aria-pressed") !== "true"));
+addEventListener("resize", fillBar);
 
 // Oldest first, so it reads in the order it was written.
 function renderLore(lore) {
@@ -432,7 +472,8 @@ function renderLore(lore) {
 
 function render({ posts, jobs, songs, lore }) {
   renderSongs(songs);
-  renderJobs(jobs);
+  renderProjects(jobs);
+  renderOrders(jobs);
   renderLore(lore);
   const notices = posts.filter((p) => NOTICE.test(p.title));
   const news = posts.filter((p) => !NOTICE.test(p.title));
@@ -469,6 +510,21 @@ async function refresh() {
   }
 }
 refresh().then(openLinked);
+
+// Phones hold on to an old copy of this page after it's been updated. Ask for the
+// newest one, and reload if it isn't this one.
+async function update() {
+  try {
+    const res = await fetch(location.pathname, { cache: "no-cache" });
+    if (!res.ok) return;
+    const newest = (await res.text()).replace(/\r\n/g, "\n");
+    if (["style", "script"].every((tag) => newest.includes(document.querySelector(tag).textContent)) || isPlaying()) return;
+    if (Date.now() - (sessionStorage.getItem("reloaded") ?? 0) < 60000) return; // never loop
+    sessionStorage.setItem("reloaded", Date.now());
+    location.reload();
+  } catch { /* offline or storage blocked */ }
+}
+update();
 // Installed on a phone, the page can stay open for days: reload posts when it's
 // brought back, at most once a minute.
 let last = Date.now();
@@ -476,6 +532,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden || Date.now() - last < 60000 || isPlaying()) return;
   last = Date.now();
   refresh();
+  update();
 });
 </script>
 </body>
