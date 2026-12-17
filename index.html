@@ -9,6 +9,9 @@
 <meta property="og:description" content="Notices and announcements for Outer Heaven [Remnant Division].">
 <meta name="theme-color" content="#07090a">
 <link rel="icon" href="uplink.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Outer Heaven">
 <style>
 /* Same palette and type as the CCN site. */
 :root {
@@ -131,11 +134,9 @@ function render(posts) {
       <a class="stamp" href="#post-${p.id}">${day(p.at)}</a></div>${p.html ? `<div class="body">${p.html}</div>` : ""}</article>`).join("")
       || `<p class="note">No announcements yet.</p>`) +
     (notices.length > 1 ? `<details><summary>Earlier notices</summary>${notices.slice(1).map((p) => `<div class="old">${noticeHtml(p)}${day(p.at)}</div>`).join("")}</details>` : "");
-  // The browser looked for #post-N before the posts existed.
-  if (location.hash.startsWith("#post-")) document.getElementById(location.hash.slice(1))?.scrollIntoView();
 }
 
-(async () => {
+async function refresh() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(CACHE)); } catch { /* storage blocked */ }
   try {
@@ -146,7 +147,19 @@ function render(posts) {
     if (saved) render(saved); // GitHub limits visitors to 60 loads an hour
     else document.getElementById("feed").innerHTML = `<p class="note">Couldn't load the announcements. Try again in a few minutes.</p>`;
   }
-})();
+}
+refresh().then(() => {
+  // The browser looked for #post-N before the posts existed.
+  if (location.hash.startsWith("#post-")) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+});
+// Installed on a phone, the page can stay open for days: reload posts when it's
+// brought back, at most once a minute.
+let last = Date.now();
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || Date.now() - last < 60000) return;
+  last = Date.now();
+  refresh();
+});
 </script>
 </body>
 </html>
