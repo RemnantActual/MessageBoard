@@ -20,13 +20,13 @@ Two hidden lines can go at the top of a post. If you edit the post in CCN, leave
 - `<!-- date: 2026-12-09 -->` shows that date instead of the real one, and sorts the post by it.
 - `<!-- look: signal -->` (green camera footage), `<!-- look: horizon -->` (black and white) or `<!-- look: candle -->` (one lit candle) gives the post its own look.
 
-The Projects & Orders tab shows posts titled `Project: ...` or `Order: ...`. Two hidden lines at the top set how they're listed:
+Posts titled `Project: ...` go on the Projects tab. Posts titled `Order: ...` scroll by in a bar under the header, which is only there while an order is active. Two hidden lines at the top of either one set:
 
-- `<!-- status: active -->`, or `planned`, `paused` or `done`. Without one it's active. Done ones fold away under the list.
-- `<!-- due: 2026-12-31 -->` shows a deadline.
+- `<!-- status: active -->`, or `planned`, `paused` or `done`. Without one it's active. Done projects fold away under the list; an order only shows while it's active.
+- `<!-- due: 2026-12-31 -->` shows a deadline. An order goes away once it has passed.
 
 Songs are kept together in issues titled `Songs` and the year. Use CCN for those rather than editing them by hand.
 
-Behind the scenes each post is an issue in this repo, and the page only shows issues opened by `RemnantActual`. If the bot is down, do it here instead: [open an issue](https://github.com/RemnantActual/MessageBoard/issues/new) to post (start the title with `Notice:` for the banner, `Lore:` for the Lore tab, or `Project:` or `Order:` for Projects & Orders), edit it to change it, close it to take it down.
+Behind the scenes each post is an issue in this repo, and the page only shows issues opened by `RemnantActual`. If the bot is down, do it here instead: [open an issue](https://github.com/RemnantActual/MessageBoard/issues/new) to post (start the title with `Notice:` for the banner, `Lore:` for the Lore tab, `Project:` for the Projects tab, or `Order:` for the scrolling bar), edit it to change it, close it to take it down.
 
 New posts can take a minute or so to show. Everything here is public.
