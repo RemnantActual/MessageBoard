@@ -42,7 +42,7 @@ footer.wrap { padding-top: 32px; padding-bottom: 48px; font-size: 14px; color: v
 .orders { display: block; width: 100%; padding: 11px 0; border: solid var(--rule-hi); border-width: 1px 0; background: var(--panel); color: var(--green); font: 500 15px/1.5 var(--mono); white-space: nowrap; overflow: hidden; }
 .orders.idle { color: var(--muted); }
 .orders.tint { color: var(--on); background: var(--c); border-color: var(--c); }
-.orders > span { display: inline-flex; will-change: transform; }
+.orders > span { display: inline-flex; will-change: transform; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
 .orders > span > span { flex: none; padding-right: 72px; }
 .orders.idle > span > span { padding-right: 0; white-space: pre; text-transform: uppercase; }
 .orders b { font-weight: 800; text-transform: uppercase; }
@@ -458,6 +458,8 @@ function renderOrders(jobs) {
   bar.className = `orders ${!orders.length ? "idle" : orders[0].color ? `tint ${orders[0].color}` : ""}`;
   if (text === barText) return; // a refresh doesn't restart the scroll
   barText = text;
+  moving?.cancel(); // new text starts from the beginning
+  moving = null;
   bar.innerHTML = `<span><span>${text}</span></span>`;
   fillBar();
   // Measured again if the text changes size after it's drawn, like when a font loads.
@@ -471,12 +473,16 @@ function renderOrders(jobs) {
 function fillBar() {
   const track = bar.firstChild;
   if (!track) return;
-  while (track.children.length > 1) track.lastChild.remove();
   const width = track.firstChild.getBoundingClientRect().width;
-  copyWidth = width;
   if (!width) return; // not drawn yet
-  // One spare copy, so the end of the text never shows a gap before it loops.
-  for (let n = Math.ceil(innerWidth / width) + 1; n > 0; n--) {
+  // The text plus one spare copy, so the end of the text never shows a gap before it loops.
+  const copies = Math.ceil(innerWidth / width) + 2;
+  // Nothing changed, like when fonts finish loading in the same size: leave it moving.
+  // Starting it over made the text jump, which read as a flash on iPhones.
+  if (moving && Math.abs(width - copyWidth) < 0.5 && track.children.length >= copies) return;
+  copyWidth = width;
+  while (track.children.length > 1) track.lastChild.remove();
+  while (track.children.length < copies) {
     const copy = track.firstChild.cloneNode(true);
     copy.setAttribute("aria-hidden", "true");
     track.append(copy);
@@ -484,8 +490,13 @@ function fillBar() {
   // Started from here with plain pixels: iPhones didn't run it as a CSS animation.
   // It goes slower for people whose device is set to reduce motion.
   const speed = matchMedia("(prefers-reduced-motion: reduce)").matches ? 35 : 70;
+  const duration = (width / speed) * 1000;
+  // If it was already moving, carry on from the same point instead of jumping back.
+  const old = moving && moving.effect.getTiming().duration;
+  const along = old ? (moving.currentTime % old) / old : 0;
   moving?.cancel();
-  moving = track.animate([{ transform: "translateX(0)" }, { transform: `translateX(${-width}px)` }], { duration: (width / speed) * 1000, iterations: Infinity });
+  moving = track.animate([{ transform: "translate3d(0, 0, 0)" }, { transform: `translate3d(${-width}px, 0, 0)` }], { duration, iterations: Infinity });
+  moving.currentTime = along * duration;
 }
 // Phones fire this while scrolling the page too, as the address bar hides; only the width matters.
 let barWidth = innerWidth;
