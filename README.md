@@ -18,7 +18,7 @@ New posts can also go to a Discord channel: pick one at the bottom of the form.
 Two hidden lines can go at the top of a post. If you edit the post in CCN, leave them where they are:
 
 - `<!-- date: 2026-12-09 -->` shows that date instead of the real one, and sorts the post by it.
-- `<!-- look: signal -->` (green camera footage) or `<!-- look: horizon -->` (black and white) gives the post its own look.
+- `<!-- look: signal -->` (green camera footage), `<!-- look: horizon -->` (black and white) or `<!-- look: candle -->` (one lit candle) gives the post its own look.
 
 The Projects & Orders tab shows posts titled `Project: ...` or `Order: ...`. Two hidden lines at the top set how they're listed:
 
