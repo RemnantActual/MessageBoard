@@ -27,6 +27,6 @@ The Projects & Orders tab shows posts titled `Project: ...` or `Order: ...`. Two
 
 Songs are kept together in issues titled `Songs` and the year. Use CCN for those rather than editing them by hand.
 
-Behind the scenes each post is an issue in this repo, and the page only shows issues opened by `RemnantActual`. If the bot is down, do it here instead: [open an issue](https://github.com/RemnantActual/MessageBoard/issues/new) to post (start the title with `Notice:` for the banner `Lore:` for the Lore tab, or `Project:` or `Order:` for Projects & Orders), edit it to change it, close it to take it down.
+Behind the scenes each post is an issue in this repo, and the page only shows issues opened by `RemnantActual`. If the bot is down, do it here instead: [open an issue](https://github.com/RemnantActual/MessageBoard/issues/new) to post (start the title with `Notice:` for the banner, `Lore:` for the Lore tab, or `Project:` or `Order:` for Projects & Orders), edit it to change it, close it to take it down.
 
 New posts can take a minute or so to show. Everything here is public.
