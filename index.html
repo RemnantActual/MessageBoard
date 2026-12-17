@@ -31,6 +31,30 @@ header h1 { margin: 0; font-size: 18px; line-height: 1.3; }
 header h1 span { display: block; font-weight: 400; font-size: 14px; color: var(--muted); }
 header a { margin-left: auto; font-size: 15px; }
 
+.tabs { border-bottom: 1px solid var(--rule); }
+.tabs .wrap { display: flex; gap: 28px; }
+.tabs a { padding: 12px 0; margin-bottom: -1px; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; }
+.tabs a:hover { color: var(--text); }
+.tabs a[aria-current="page"] { color: var(--text); font-weight: 600; border-color: var(--green); }
+
+.today { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 24px; align-items: center; padding: 32px 0 12px; color: inherit; text-decoration: none; }
+.today h2 { margin: 2px 0 0; font-size: clamp(22px, 5vw, 32px); line-height: 1.2; overflow-wrap: anywhere; }
+.today p { margin: 4px 0 0; color: var(--muted); }
+.today .when { margin: 0; font-size: 14px; }
+.art { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--panel-2); }
+.caption { white-space: pre-line; overflow-wrap: anywhere; }
+.today + .caption { margin: 8px 0 20px; font-size: 19px; }
+.month { margin: 36px 0 4px; font-size: 19px; }
+.songs { list-style: none; margin: 0; padding: 0; }
+.songs li { border-bottom: 1px solid var(--rule); padding: 12px 0; }
+.song { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 14px; align-items: center; color: inherit; text-decoration: none; line-height: 1.35; }
+.song b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.song small, .song time { font-size: 14px; color: var(--muted); }
+.song time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+a.song:hover b, a.today:hover h2 { text-decoration: underline; text-underline-offset: 3px; }
+.songs .caption { margin: 6px 0 2px 66px; font-size: 15px; line-height: 1.5; }
+@media (max-width: 520px) { .today { grid-template-columns: 112px minmax(0, 1fr); gap: 16px; } }
+
 .notice { background: var(--panel); border-block: 1px solid var(--rule); padding: 44px 0; }
 .notice .wrap > h2 { margin: 0 0 12px; font: 500 14px/1.4 var(--mono); color: var(--green); }
 .notice .body { font-size: clamp(22px, 4.4vw, 32px); line-height: 1.35; text-wrap: pretty; }
@@ -87,8 +111,12 @@ details .old { padding: 18px 0; border-bottom: 1px solid var(--rule); }
   <h1>Outer Heaven <span>Remnant Division</span></h1>
   <a href="https://discord.gg/By6V7quSFK">Join the Discord</a>
 </div></header>
-<section class="notice" id="notice" hidden></section>
-<main class="wrap" id="feed"><p class="note">Loading…</p></main>
+<nav class="tabs" aria-label="Pages"><div class="wrap"><a href="#" id="tab-board">Notices</a><a href="#songs" id="tab-songs">Song of the Day</a></div></nav>
+<div id="board">
+  <section class="notice" id="notice" hidden></section>
+  <main class="wrap" id="feed"><p class="note">Loading…</p></main>
+</div>
+<main class="wrap" id="song-list" hidden><p class="note">Loading…</p></main>
 <noscript><p class="note wrap">This page needs JavaScript turned on.</p></noscript>
 
 <script>
@@ -96,10 +124,13 @@ details .old { padding: 18px 0; border-bottom: 1px solid var(--rule); }
 // other people can't post here. A title of "Notice" or "Notice: ..." goes in the banner.
 const REPO = "RemnantActual/MessageBoard";
 const AUTHOR = "RemnantActual";
-const CACHE = "oh-announcements";
+const CACHE = "oh-board-2";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const NOTICE = /^\s*notice\s*(?::|$)\s*/i;
+// CCN keeps the songs in one issue per year, one JSON line each:
+// [date, YouTube id, title, artist, id, caption]
+const SONGS = /^Songs \d{4}$/;
 const day = (iso) => `<time datetime="${esc(iso)}">${new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}</time>`;
 
 async function load() {
@@ -109,12 +140,58 @@ async function load() {
     headers: { Accept: "application/vnd.github.full+json" }
   });
   if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
-  return (await res.json())
-    .filter((i) => !i.pull_request && i.user.login === AUTHOR)
-    .map((i) => ({ id: i.number, title: i.title, html: i.body_html || "", color: i.body?.match(/^<!-- color: (purple|blue|green|gold|orange|red|grey) -->/)?.[1], at: i.created_at }));
+  const issues = (await res.json()).filter((i) => !i.pull_request && i.user.login === AUTHOR);
+  const songs = issues.filter((i) => SONGS.test(i.title))
+    .flatMap((i) => i.body.match(/^\[.*\]$/gm) ?? [])
+    .map((line) => JSON.parse(line))
+    .sort((a, b) => b[0].localeCompare(a[0])); // stable, so same-day order is kept
+  const posts = issues.filter((i) => !SONGS.test(i.title)).map((i) => ({ id: i.number, title: i.title, html: i.body_html || "", color: i.body?.match(/^<!-- color: (purple|blue|green|gold|orange|red|grey) -->/)?.[1], at: i.created_at }));
+  return { posts, songs };
 }
 
-function render(posts) {
+function renderSongs(songs) {
+  const box = document.getElementById("song-list");
+  if (!songs.length) return void (box.innerHTML = `<p class="note">No songs yet.</p>`);
+  const local = (d, options) => new Date(`${d}T12:00`).toLocaleDateString(undefined, options);
+  const art = (id) => (id ? `<img class="art" src="https://i.ytimg.com/vi/${esc(id)}/mqdefault.jpg" alt="" loading="lazy">` : `<span class="art"></span>`);
+  // No id means the video has been taken off YouTube, so there's nothing to open.
+  const link = (id, cls, html) => (id
+    ? `<a class="${cls}" href="https://www.youtube.com/watch?v=${esc(id)}" target="_blank" rel="noopener">${html}</a>`
+    : `<div class="${cls}">${html}</div>`);
+  const caption = (text) => (text ? `<p class="caption">${esc(text)}</p>` : "");
+
+  const [first, ...rest] = songs;
+  const now = new Date();
+  const isToday = new Date(`${first[0]}T12:00`).toDateString() === now.toDateString();
+  let html = link(first[1], "today", `${art(first[1])}<div><p class="when">${isToday ? "Today" : local(first[0], { weekday: "long", day: "numeric", month: "long" })}</p>
+    <h2>${esc(first[2])}</h2><p>${esc(first[3])}</p></div>`) + caption(first[5]);
+  let month = "";
+  for (const [date, id, title, artist, , text] of rest) {
+    if (date.slice(0, 7) !== month) {
+      html += `${month ? "</ul>" : ""}<h2 class="month">${local(date, { month: "long", year: "numeric" })}</h2><ul class="songs">`;
+      month = date.slice(0, 7);
+    }
+    html += `<li>${link(id, "song", `${art(id)}<span><b>${esc(title)}</b><small>${esc(artist)}</small></span><time datetime="${esc(date)}">${local(date, { day: "numeric", month: "short" })}</time>`)}${caption(text)}</li>`;
+  }
+  box.innerHTML = html + (month ? "</ul>" : "");
+}
+
+function showTab() {
+  const songs = location.hash === "#songs";
+  document.getElementById("song-list").hidden = !songs;
+  document.getElementById("board").hidden = songs;
+  document.getElementById("tab-songs").setAttribute("aria-current", songs ? "page" : "false");
+  document.getElementById("tab-board").setAttribute("aria-current", songs ? "false" : "page");
+  document.title = songs ? "Outer Heaven · Song of the Day" : "Outer Heaven · Announcements";
+}
+addEventListener("hashchange", () => {
+  showTab();
+  if (location.hash === "#songs") scrollTo(0, 0);
+});
+showTab();
+
+function render({ posts, songs }) {
+  renderSongs(songs);
   const notices = posts.filter((p) => NOTICE.test(p.title));
   const news = posts.filter((p) => !NOTICE.test(p.title));
   // "Notice: text" with no body uses the title as the message.
@@ -140,12 +217,12 @@ async function refresh() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(CACHE)); } catch { /* storage blocked */ }
   try {
-    const posts = await load();
-    render(posts);
-    try { localStorage.setItem(CACHE, JSON.stringify(posts)); } catch { /* storage blocked */ }
+    const data = await load();
+    render(data);
+    try { localStorage.setItem(CACHE, JSON.stringify(data)); } catch { /* storage blocked */ }
   } catch {
     if (saved) render(saved); // GitHub limits visitors to 60 loads an hour
-    else document.getElementById("feed").innerHTML = `<p class="note">Couldn't load the announcements. Try again in a few minutes.</p>`;
+    else for (const id of ["feed", "song-list"]) document.getElementById(id).innerHTML = `<p class="note">Couldn't load this. Try again in a few minutes.</p>`;
   }
 }
 refresh().then(() => {
