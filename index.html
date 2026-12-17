@@ -22,6 +22,8 @@
   --mono: "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 }
 * { box-sizing: border-box; }
+/* Stops iPhones from enlarging text on their own, which made the bar huge. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 a { color: var(--green); text-underline-offset: 3px; }
 :focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
@@ -45,6 +47,10 @@ footer.wrap { padding-top: 32px; padding-bottom: 48px; font-size: 14px; color: v
 .orders.idle > span > span { padding-right: 0; white-space: pre; text-transform: uppercase; }
 .orders b { font-weight: 800; text-transform: uppercase; }
 .orders time { font-size: inherit; color: inherit; }
+@media (max-width: 520px) {
+  .orders { padding: 7px 0; font-size: 12px; }
+  .orders > span > span { padding-right: 40px; }
+}
 
 .tabs { border-bottom: 1px solid var(--rule); }
 .tabs .wrap { display: flex; gap: 28px; }
@@ -439,7 +445,8 @@ function renderProjects(jobs) {
 
 // An order has the bar while it's active and its deadline hasn't passed.
 const bar = document.getElementById("orders");
-let barText = "", barTimer, moving;
+let barText = "", barTimer, moving, barSize, copyWidth = 0;
+document.fonts?.ready.then(() => fillBar());
 function renderOrders(jobs) {
   const orders = jobs.filter((p) => /^\s*order/i.test(p.title) && p.status === "active" && !(p.due && dueAt(p.due) <= new Date()));
   // Takes an order down the moment its time is up, on a page that's still open.
@@ -453,6 +460,12 @@ function renderOrders(jobs) {
   barText = text;
   bar.innerHTML = `<span><span>${text}</span></span>`;
   fillBar();
+  // Measured again if the text changes size after it's drawn, like when a font loads.
+  if (window.ResizeObserver) {
+    barSize ??= new ResizeObserver(([e]) => { if (Math.abs(e.target.getBoundingClientRect().width - copyWidth) > 0.5) fillBar(); });
+    barSize.disconnect();
+    barSize.observe(bar.firstChild.firstChild);
+  }
 }
 // Repeats the text until it covers the screen, then moves along by one copy and starts over.
 function fillBar() {
@@ -460,7 +473,10 @@ function fillBar() {
   if (!track) return;
   while (track.children.length > 1) track.lastChild.remove();
   const width = track.firstChild.getBoundingClientRect().width;
-  for (let n = Math.ceil(innerWidth / width); n > 0; n--) {
+  copyWidth = width;
+  if (!width) return; // not drawn yet
+  // One spare copy, so the end of the text never shows a gap before it loops.
+  for (let n = Math.ceil(innerWidth / width) + 1; n > 0; n--) {
     const copy = track.firstChild.cloneNode(true);
     copy.setAttribute("aria-hidden", "true");
     track.append(copy);
