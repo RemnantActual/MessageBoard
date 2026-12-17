@@ -37,15 +37,13 @@ header nav { margin-left: auto; display: flex; gap: 4px 20px; font-size: 15px; t
 footer.wrap { padding-top: 32px; padding-bottom: 48px; font-size: 14px; color: var(--muted); }
 
 /* Active orders scroll by in a bar between the header and the tabs. */
-.orders { display: block; width: 100%; padding: 11px 0; border: solid var(--rule-hi); border-width: 1px 0; background: var(--panel); color: var(--green); font: 500 15px/1.5 var(--mono); text-align: left; white-space: nowrap; overflow: hidden; cursor: pointer; }
+.orders { display: block; width: 100%; padding: 11px 0; border: solid var(--rule-hi); border-width: 1px 0; background: var(--panel); color: var(--green); font: 500 15px/1.5 var(--mono); white-space: nowrap; overflow: hidden; }
 .orders[hidden] { display: none; }
 .orders.tint { color: var(--on); background: var(--c); border-color: var(--c); }
-.orders > span { display: inline-flex; animation: orders linear infinite; will-change: transform; }
+.orders > span { display: inline-flex; will-change: transform; }
 .orders > span > span { flex: none; padding-right: 72px; }
 .orders b { font-weight: 800; text-transform: uppercase; }
-.orders time { font-size: inherit; color: inherit; } .orders[aria-pressed="true"] > span { animation-play-state: paused; } @media (hover: hover) { .orders:hover > span { animation-play-state: paused; } }
-@keyframes orders { to { transform: translateX(var(--step)); } }
-@media (prefers-reduced-motion: reduce) { .orders { padding: 11px 20px; white-space: normal; } .orders > span { display: inline; animation: none; } .orders [aria-hidden] { display: none; } }
+.orders time { font-size: inherit; color: inherit; }
 
 .tabs { border-bottom: 1px solid var(--rule); }
 .tabs .wrap { display: flex; gap: 28px; }
@@ -199,7 +197,7 @@ details .old { padding: 18px 0; border-bottom: 1px solid var(--rule); }
   <h1>Outer Heaven <span>Remnant Division</span></h1>
   <nav aria-label="Outer Heaven"><a href="https://remnantactual.github.io/CCN/">Server site</a><a href="https://discord.gg/By6V7quSFK">Join the Discord</a></nav>
 </div></header>
-<button type="button" class="orders" id="orders" hidden></button>
+<div class="orders" id="orders" hidden></div>
 <nav class="tabs" aria-label="Pages"><div class="wrap"><a href="#" id="tab-board">Notices</a><a href="#projects" id="tab-projects">Projects</a><a href="#songs" id="tab-songs">Song of the Day</a><a href="#lore" id="tab-lore">Lore</a></div></nav>
 <div id="board">
   <section class="notice" id="notice" hidden></section>
@@ -438,7 +436,7 @@ function renderProjects(jobs) {
 
 // The bar is only there while an order is active and its deadline hasn't passed.
 const bar = document.getElementById("orders");
-let barText = "", barTimer;
+let barText = "", barTimer, moving;
 function renderOrders(jobs) {
   const orders = jobs.filter((p) => /^\s*order/i.test(p.title) && p.status === "active" && !(p.due && dueAt(p.due) <= new Date()));
   // Takes an order down the moment its time is up, on a page that's still open.
@@ -465,11 +463,15 @@ function fillBar() {
     copy.setAttribute("aria-hidden", "true");
     track.append(copy);
   }
-  track.style.setProperty("--step", `${-width}px`);
-  track.style.animationDuration = `${width / 70}s`;
+  // Started from here with plain pixels: iPhones didn't run it as a CSS animation.
+  // It goes slower for people whose device is set to reduce motion.
+  const speed = matchMedia("(prefers-reduced-motion: reduce)").matches ? 35 : 70;
+  moving?.cancel();
+  moving = track.animate([{ transform: "translateX(0)" }, { transform: `translateX(${-width}px)` }], { duration: (width / speed) * 1000, iterations: Infinity });
 }
-bar.addEventListener("click", () => bar.setAttribute("aria-pressed", bar.getAttribute("aria-pressed") !== "true"));
-addEventListener("resize", fillBar);
+// Phones fire this while scrolling the page too, as the address bar hides; only the width matters.
+let barWidth = innerWidth;
+addEventListener("resize", () => { if (innerWidth !== barWidth) { barWidth = innerWidth; fillBar(); } });
 
 // Oldest first, so it reads in the order it was written.
 function renderLore(lore) {
