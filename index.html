@@ -29,7 +29,8 @@ header .wrap { display: flex; align-items: center; gap: 14px; padding-top: 28px;
 header img { width: 40px; height: 40px; }
 header h1 { margin: 0; font-size: 18px; line-height: 1.3; }
 header h1 span { display: block; font-weight: 400; font-size: 14px; color: var(--muted); }
-header a { margin-left: auto; font-size: 15px; }
+header nav { margin-left: auto; display: flex; gap: 4px 20px; font-size: 15px; text-align: right; }
+@media (max-width: 520px) { header nav { flex-direction: column; } }
 
 .tabs { border-bottom: 1px solid var(--rule); }
 .tabs .wrap { display: flex; gap: 28px; }
@@ -44,6 +45,9 @@ header a { margin-left: auto; font-size: 15px; }
 .art { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--panel-2); }
 .caption { white-space: pre-line; overflow-wrap: anywhere; }
 .today + .caption { margin: 8px 0 20px; font-size: 19px; }
+.lore { padding: 0; border-bottom: 1px solid var(--rule); scroll-margin-top: 12px; }
+.lore summary { padding: 18px 0; font-size: 21px; font-weight: 700; line-height: 1.3; color: var(--text); overflow-wrap: anywhere; }
+.lore .body { padding-bottom: 24px; }
 .month { margin: 36px 0 4px; font-size: 19px; }
 .songs { list-style: none; margin: 0; padding: 0; }
 .songs li { border-bottom: 1px solid var(--rule); padding: 12px 0; }
@@ -109,14 +113,15 @@ details .old { padding: 18px 0; border-bottom: 1px solid var(--rule); }
 <header><div class="wrap">
   <img src="uplink.png?v=2" alt="">
   <h1>Outer Heaven <span>Remnant Division</span></h1>
-  <a href="https://discord.gg/By6V7quSFK">Join the Discord</a>
+  <nav aria-label="Outer Heaven"><a href="https://remnantactual.github.io/CCN/">Server site</a><a href="https://discord.gg/By6V7quSFK">Join the Discord</a></nav>
 </div></header>
-<nav class="tabs" aria-label="Pages"><div class="wrap"><a href="#" id="tab-board">Notices</a><a href="#songs" id="tab-songs">Song of the Day</a></div></nav>
+<nav class="tabs" aria-label="Pages"><div class="wrap"><a href="#" id="tab-board">Notices</a><a href="#songs" id="tab-songs">Song of the Day</a><a href="#lore" id="tab-lore">Lore</a></div></nav>
 <div id="board">
   <section class="notice" id="notice" hidden></section>
   <main class="wrap" id="feed"><p class="note">Loading…</p></main>
 </div>
 <main class="wrap" id="song-list" hidden><p class="note">Loading…</p></main>
+<main class="wrap" id="lore-list" hidden><p class="note">Loading…</p></main>
 <noscript><p class="note wrap">This page needs JavaScript turned on.</p></noscript>
 
 <script>
@@ -124,10 +129,11 @@ details .old { padding: 18px 0; border-bottom: 1px solid var(--rule); }
 // other people can't post here. A title of "Notice" or "Notice: ..." goes in the banner.
 const REPO = "RemnantActual/MessageBoard";
 const AUTHOR = "RemnantActual";
-const CACHE = "oh-board-2";
+const CACHE = "oh-board-3";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const NOTICE = /^\s*notice\s*(?::|$)\s*/i;
+const LORE = /^\s*lore\s*:\s*/i; // "Lore: Title" goes on the Lore tab
 // CCN keeps the songs in one issue per year, one JSON line each:
 // [date, YouTube id, title, artist, id, caption]
 const SONGS = /^Songs \d{4}$/;
@@ -145,8 +151,8 @@ async function load() {
     .flatMap((i) => i.body.match(/^\[.*\]$/gm) ?? [])
     .map((line) => JSON.parse(line))
     .sort((a, b) => b[0].localeCompare(a[0])); // stable, so same-day order is kept
-  const posts = issues.filter((i) => !SONGS.test(i.title)).map((i) => ({ id: i.number, title: i.title, html: i.body_html || "", color: i.body?.match(/^<!-- color: (purple|blue|green|gold|orange|red|grey) -->/)?.[1], at: i.created_at }));
-  return { posts, songs };
+  const all = issues.filter((i) => !SONGS.test(i.title)).map((i) => ({ id: i.number, title: i.title, html: i.body_html || "", color: i.body?.match(/^<!-- color: (purple|blue|green|gold|orange|red|grey) -->/)?.[1], at: i.created_at }));
+  return { posts: all.filter((p) => !LORE.test(p.title)), lore: all.filter((p) => LORE.test(p.title)).reverse(), songs };
 }
 
 function renderSongs(songs) {
@@ -177,21 +183,40 @@ function renderSongs(songs) {
 }
 
 function showTab() {
-  const songs = location.hash === "#songs";
-  document.getElementById("song-list").hidden = !songs;
-  document.getElementById("board").hidden = songs;
-  document.getElementById("tab-songs").setAttribute("aria-current", songs ? "page" : "false");
-  document.getElementById("tab-board").setAttribute("aria-current", songs ? "false" : "page");
-  document.title = songs ? "Outer Heaven · Song of the Day" : "Outer Heaven · Announcements";
+  const now = location.hash === "#songs" ? "songs" : /^#lore(-\d+)?$/.test(location.hash) ? "lore" : "board";
+  for (const [tab, box] of [["board", "board"], ["songs", "song-list"], ["lore", "lore-list"]]) {
+    document.getElementById(box).hidden = tab !== now;
+    document.getElementById(`tab-${tab}`).setAttribute("aria-current", tab === now ? "page" : "false");
+  }
+  document.title = `Outer Heaven · ${{ board: "Announcements", songs: "Song of the Day", lore: "Lore" }[now]}`;
 }
 addEventListener("hashchange", () => {
   showTab();
-  if (location.hash === "#songs") scrollTo(0, 0);
+  if (["#songs", "#lore"].includes(location.hash)) scrollTo(0, 0);
+  else openLinked();
 });
 showTab();
 
-function render({ posts, songs }) {
+// Links to one post or lore entry: #post-N, #lore-N. The browser can't find them
+// itself, as they aren't there yet when the page opens.
+function openLinked() {
+  const target = /^#(post|lore)-\d+$/.test(location.hash) && document.getElementById(location.hash.slice(1));
+  if (!target) return;
+  if (target.tagName === "DETAILS") target.open = true;
+  target.scrollIntoView();
+}
+
+// Oldest first, so it reads in the order it was written.
+function renderLore(lore) {
+  const box = document.getElementById("lore-list");
+  const open = new Set([...box.querySelectorAll("details[open]")].map((d) => d.id)); // keep your place on a refresh
+  box.innerHTML = lore.map((p) => `<details class="lore" id="lore-${p.id}"${lore.length === 1 || open.has(`lore-${p.id}`) ? " open" : ""}>
+    <summary>${esc(p.title.replace(LORE, ""))}</summary><div class="body">${p.html}</div></details>`).join("") || `<p class="note">No lore yet.</p>`;
+}
+
+function render({ posts, songs, lore }) {
   renderSongs(songs);
+  renderLore(lore);
   const notices = posts.filter((p) => NOTICE.test(p.title));
   const news = posts.filter((p) => !NOTICE.test(p.title));
   // "Notice: text" with no body uses the title as the message.
@@ -222,13 +247,10 @@ async function refresh() {
     try { localStorage.setItem(CACHE, JSON.stringify(data)); } catch { /* storage blocked */ }
   } catch {
     if (saved) render(saved); // GitHub limits visitors to 60 loads an hour
-    else for (const id of ["feed", "song-list"]) document.getElementById(id).innerHTML = `<p class="note">Couldn't load this. Try again in a few minutes.</p>`;
+    else for (const id of ["feed", "song-list", "lore-list"]) document.getElementById(id).innerHTML = `<p class="note">Couldn't load this. Try again in a few minutes.</p>`;
   }
 }
-refresh().then(() => {
-  // The browser looked for #post-N before the posts existed.
-  if (location.hash.startsWith("#post-")) document.getElementById(location.hash.slice(1))?.scrollIntoView();
-});
+refresh().then(openLinked);
 // Installed on a phone, the page can stay open for days: reload posts when it's
 // brought back, at most once a minute.
 let last = Date.now();

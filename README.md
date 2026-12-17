@@ -8,10 +8,13 @@ Update it from Discord with CCN: `/a` → **Site** (Council only).
 - **New notice**: the banner at the top. The newest notice replaces the last one.
 - **New announcement**: a post with a title, listed below the banner.
 - **SOTD**: today's song, from a YouTube link and an optional caption.
-- **Edit** and **Remove**: pick a post or a recent song from the list.
+- **New lore**: an entry on the Lore tab.
+- **Edit** and **Remove**: pick a post, a lore entry or a recent song from the list.
+
+New posts can also go to a Discord channel: pick one at the bottom of the form.
 
 Songs are kept together in issues titled `Songs` and the year. Use CCN for those rather than editing them by hand.
 
-Behind the scenes each post is an issue in this repo, and the page only shows issues opened by `RemnantActual`. If the bot is down, do it here instead: [open an issue](https://github.com/RemnantActual/MessageBoard/issues/new) to post (start the title with `Notice:` for the banner), edit it to change it, close it to take it down.
+Behind the scenes each post is an issue in this repo, and the page only shows issues opened by `RemnantActual`. If the bot is down, do it here instead: [open an issue](https://github.com/RemnantActual/MessageBoard/issues/new) to post (start the title with `Notice:` for the banner or `Lore:` for the Lore tab), edit it to change it, close it to take it down.
 
 New posts can take a minute or so to show. Everything here is public.
