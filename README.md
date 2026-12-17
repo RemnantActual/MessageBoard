@@ -12,7 +12,7 @@ Update it from Discord with CCN: `/a` → **Site** (Council only).
 - **New lore**: an entry on the Lore tab.
 - **Edit** and **Remove**: pick a post, a project, a lore entry or a recent song from the list.
 
-An order posted with `/a` → **Order** scrolls in a bar under the header by itself, and comes down when it ends.
+An order posted with `/a` → **Order** scrolls in a bar under the header by itself, and comes down when it ends. The rest of the time the bar scrolls the text in `IDLE_TEXT`, near the top of the script in `index.html`.
 
 Links to videos, music and pictures turn into players by themselves: YouTube, Vimeo, Streamable, TikTok, Spotify, and direct links to video, audio and image files. TikTok needs the full link, not the short `vm.tiktok.com` one.
 
@@ -23,7 +23,7 @@ Two hidden lines can go at the top of a post. CCN's forms set them for you; by h
 - `<!-- date: 2026-12-09 -->` shows that date instead of the real one, and sorts the post by it.
 - `<!-- look: signal -->` (green camera footage), `<!-- look: horizon -->` (black and white) or `<!-- look: candle -->` (one lit candle) gives the post its own look.
 
-Posts titled `Project: ...` go on the Projects tab. Posts titled `Order: ...` scroll by in a bar under the header, which is only there while an order is active. Two hidden lines at the top of either one set:
+Posts titled `Project: ...` go on the Projects tab. Posts titled `Order: ...` scroll by in a bar under the header, in place of its usual text. Two hidden lines at the top of either one set:
 
 - `<!-- status: active -->`, or `planned`, `paused` or `done`. Without one it's active. Done projects fold away under the list; an order only shows while it's active.
 - `<!-- due: 2026-12-31 -->` shows a deadline. An order goes away once it has passed. CCN gives orders an exact time, like `2026-12-31T18:00Z`.
