@@ -36,12 +36,13 @@ header nav { margin-left: auto; display: flex; gap: 4px 20px; font-size: 15px; t
 
 footer.wrap { padding-top: 32px; padding-bottom: 48px; font-size: 14px; color: var(--muted); }
 
-/* Active orders scroll by in a bar between the header and the tabs. */
+/* The bar between the header and the tabs: active orders, or IDLE_TEXT when there are none. */
 .orders { display: block; width: 100%; padding: 11px 0; border: solid var(--rule-hi); border-width: 1px 0; background: var(--panel); color: var(--green); font: 500 15px/1.5 var(--mono); white-space: nowrap; overflow: hidden; }
-.orders[hidden] { display: none; }
+.orders.idle { color: var(--muted); }
 .orders.tint { color: var(--on); background: var(--c); border-color: var(--c); }
 .orders > span { display: inline-flex; will-change: transform; }
 .orders > span > span { flex: none; padding-right: 72px; }
+.orders.idle > span > span { padding-right: 0; white-space: pre; text-transform: uppercase; }
 .orders b { font-weight: 800; text-transform: uppercase; }
 .orders time { font-size: inherit; color: inherit; }
 
@@ -197,7 +198,7 @@ details .old { padding: 18px 0; border-bottom: 1px solid var(--rule); }
   <h1>Outer Heaven <span>Remnant Division</span></h1>
   <nav aria-label="Outer Heaven"><a href="https://remnantactual.github.io/CCN/">Server site</a><a href="https://discord.gg/By6V7quSFK">Join the Discord</a></nav>
 </div></header>
-<div class="orders" id="orders" hidden></div>
+<div class="orders idle" id="orders"></div>
 <nav class="tabs" aria-label="Pages"><div class="wrap"><a href="#" id="tab-board">Notices</a><a href="#projects" id="tab-projects">Projects</a><a href="#songs" id="tab-songs">Song of the Day</a><a href="#lore" id="tab-lore">Lore</a></div></nav>
 <div id="board">
   <section class="notice" id="notice" hidden></section>
@@ -215,6 +216,8 @@ details .old { padding: 18px 0; border-bottom: 1px solid var(--rule); }
 const REPO = "RemnantActual/MessageBoard";
 const AUTHOR = "RemnantActual";
 const CACHE = "oh-board-5";
+// Scrolls under the header while no order is active.
+const IDLE_TEXT = ["Outer Heaven", "Remnant Division", "Uplink established", "No active orders", "Stand by", "No one left behind"];
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const NOTICE = /^\s*notice\s*(?::|$)\s*/i;
@@ -434,7 +437,7 @@ function renderProjects(jobs) {
   });
 }
 
-// The bar is only there while an order is active and its deadline hasn't passed.
+// An order has the bar while it's active and its deadline hasn't passed.
 const bar = document.getElementById("orders");
 let barText = "", barTimer, moving;
 function renderOrders(jobs) {
@@ -444,9 +447,8 @@ function renderOrders(jobs) {
   clearTimeout(barTimer);
   if (next < 86400000) barTimer = setTimeout(() => renderOrders(jobs), next + 500);
   const plain = (html) => [...new DOMParser().parseFromString(html, "text/html").body.children].map((el) => el.textContent.replace(/\s+/g, " ").trim()).filter(Boolean).join(" · ");
-  const text = orders.map((p) => [`<b>Order: ${esc(p.title.replace(JOB, ""))}</b>`, esc(plain(p.html)), p.due && `Due ${dueText(p.due)}`].filter(Boolean).join(" · ")).join(" &nbsp;//&nbsp; ");
-  bar.hidden = !orders.length;
-  bar.className = `orders ${orders[0]?.color ? `tint ${orders[0].color}` : ""}`;
+  const text = orders.map((p) => [`<b>Order: ${esc(p.title.replace(JOB, ""))}</b>`, esc(plain(p.html)), p.due && `Due ${dueText(p.due)}`].filter(Boolean).join(" · ")).join(" &nbsp;//&nbsp; ") || [...IDLE_TEXT.map(esc), ""].join(" &nbsp;//&nbsp; ");
+  bar.className = `orders ${!orders.length ? "idle" : orders[0].color ? `tint ${orders[0].color}` : ""}`;
   if (text === barText) return; // a refresh doesn't restart the scroll
   barText = text;
   bar.innerHTML = `<span><span>${text}</span></span>`;
@@ -455,7 +457,7 @@ function renderOrders(jobs) {
 // Repeats the text until it covers the screen, then moves along by one copy and starts over.
 function fillBar() {
   const track = bar.firstChild;
-  if (bar.hidden || !track) return;
+  if (!track) return;
   while (track.children.length > 1) track.lastChild.remove();
   const width = track.firstChild.getBoundingClientRect().width;
   for (let n = Math.ceil(innerWidth / width); n > 0; n--) {
@@ -520,6 +522,7 @@ async function refresh() {
     else for (const id of ["feed", "project-list", "song-list", "lore-list"]) document.getElementById(id).innerHTML = `<p class="note">Couldn't load this. Try again in a few minutes.</p>`;
   }
 }
+renderOrders([]); // so the bar is there from the start
 refresh().then(openLinked);
 
 // Phones hold on to an old copy of this page after it's been updated. Ask for the
