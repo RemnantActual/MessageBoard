@@ -129,11 +129,11 @@ button.embed:hover::before { background: #000; }
 .body video.file { background: #000; }
 
 /* Posts with their own look, set by a hidden "look" line in the post. */
-.signal, .horizon { position: relative; margin: 36px 0; padding: 0; border: 1px solid; overflow: hidden; text-align: center; --poster: "Oswald", Bahnschrift, "DIN Condensed", "Avenir Next Condensed", "Roboto Condensed", sans-serif-condensed, "Arial Narrow", sans-serif; }
-:is(.signal, .horizon) h2 { font: 700 clamp(40px, 10vw, 76px)/1 var(--poster); font-stretch: condensed; text-transform: uppercase; text-wrap: balance; color: #fff; }
-:is(.signal, .horizon) .stamp { display: block; margin-top: 14px; }
-:is(.signal, .horizon) .body { margin: 0; }
-:is(.signal, .horizon) .embed { margin: 0; }
+.signal, .horizon, .candle { position: relative; margin: 36px 0; padding: 0; border: 1px solid; overflow: hidden; text-align: center; --poster: "Oswald", Bahnschrift, "DIN Condensed", "Avenir Next Condensed", "Roboto Condensed", sans-serif-condensed, "Arial Narrow", sans-serif; }
+:is(.signal, .horizon, .candle) h2 { font: 700 clamp(40px, 10vw, 76px)/1 var(--poster); font-stretch: condensed; text-transform: uppercase; text-wrap: balance; color: #fff; }
+:is(.signal, .horizon, .candle) .stamp { display: block; margin-top: 14px; }
+:is(.signal, .horizon, .candle) .body { margin: 0; }
+:is(.signal, .horizon, .candle) .embed { margin: 0; }
 .signal { border-color: #2b5446; background: radial-gradient(ellipse 90% 70% at 50% 0, #3d7460, #16302a 55%, #0a1411); }
 .signal > div:first-child { padding: 36px 20px 20px; }
 .signal > div:first-child::before { content: ""; display: block; width: 64px; height: 64px; margin: 0 auto 18px; background: url(uplink.png?v=2) center / contain no-repeat; filter: drop-shadow(0 0 10px rgba(214, 255, 238, 0.7)); }
@@ -150,6 +150,19 @@ button.embed:hover::before { background: #000; }
 .horizon .stamp time { color: #c9c9c9; }
 .horizon button.embed img { filter: grayscale(1); scale: 1.78; transform-origin: 50% 50%; }
 .horizon .body p { margin: 0; padding: 30px 20px 38px; font: 700 clamp(26px, 6vw, 44px)/1.35 var(--poster); text-transform: uppercase; color: #777; filter: grayscale(1); }
+/* One lit candle standing at the foot of the post; everything is lit from its flame. */
+.candle { border-color: #4a2c12; background: #0a0605; }
+.candle > div:first-child { position: relative; padding: 52px 20px 250px; background: radial-gradient(circle 420px at 50% calc(100% - 150px), #8a4a14, #4a240c 38%, #1c0e08 70%, transparent); }
+.candle h2 { position: relative; z-index: 1; padding-bottom: 0.06em; background: linear-gradient(#b98a5c, #ffe9c2 75%, #fffaf0); background-clip: text; -webkit-background-clip: text; color: transparent; filter: drop-shadow(0 6px 22px rgba(255, 170, 70, 0.45)); }
+.candle .stamp { position: relative; z-index: 1; }
+.candle .stamp time { color: #e6bd8c; }
+.candle > div:first-child::before { content: ""; position: absolute; left: 50%; bottom: 112px; width: 30px; height: 78px; margin-left: -15px; border-radius: 50% 50% 50% 50% / 78% 78% 22% 22%; background: radial-gradient(ellipse 60% 46% at 50% 74%, #fff 30%, #fff3c4 55%, #ffc24d 80%, #ff8a1f); box-shadow: 0 0 26px 8px rgba(255, 178, 74, 0.75), 0 0 90px 34px rgba(255, 132, 32, 0.4); transform-origin: 50% 100%; animation: flame 3.4s ease-in-out infinite; }
+.candle > div:first-child::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 46px; height: 114px; margin-left: -23px; background: linear-gradient(#2a1608, #2a1608) 50% 0 / 3px 14px no-repeat, linear-gradient(90deg, rgba(60, 24, 8, 0.55), transparent 35% 60%, rgba(60, 24, 8, 0.6)) 0 12px / 100% 100% no-repeat, linear-gradient(#ffe2ad, #e8a861 30%, #8d5226) 0 12px / 100% 100% no-repeat; }
+.candle::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle, #ffc56b 0 1.2px, transparent 2px) 0 0 / 190px 300px, radial-gradient(circle, #ff9a3d 0 1px, transparent 1.8px) 70px 120px / 250px 300px; opacity: 0.55; -webkit-mask: radial-gradient(ellipse 55% 75% at 50% 70%, #000, transparent); mask: radial-gradient(ellipse 55% 75% at 50% 70%, #000, transparent); animation: embers 16s linear infinite; }
+.candle .body p { margin: 0; padding: 22px 20px 26px; font: 500 22px/1.35 var(--poster); color: #f3d5ae; }
+@keyframes flame { 0%, 100% { transform: none; } 22% { transform: scale(0.95, 1.05) skewX(1.5deg); } 41% { transform: scale(1.03, 0.95) skewX(-2deg); } 63% { transform: scale(0.96, 1.07) skewX(-0.5deg); } 80% { transform: scale(1.02, 0.97) skewX(2deg); } }
+@keyframes embers { to { background-position: 0 -300px, 70px -180px; } }
+@media (prefers-reduced-motion: reduce) { .candle > div:first-child::before, .candle::after { animation: none; } }
 
 details { padding: 28px 0; }
 summary { cursor: pointer; color: var(--muted); }
@@ -215,7 +228,7 @@ async function load() {
     .flatMap((i) => i.body.match(/^\[.*\]$/gm) ?? [])
     .map((line) => JSON.parse(line))
     .sort((a, b) => b[0].localeCompare(a[0])); // stable, so same-day order is kept
-  const all = issues.filter((i) => !SONGS.test(i.title)).map((i) => ({ id: i.number, title: i.title, html: i.body_html || "", color: i.body?.match(/^<!-- color: (purple|blue|green|gold|orange|red|grey) -->/)?.[1], look: i.body?.match(/<!-- look: (signal|horizon) -->/)?.[1], at: i.body?.match(/<!-- date: (\d{4}-\d\d-\d\d) -->/)?.[1].concat("T12:00") ?? i.created_at, status: i.body?.match(/<!-- status: (active|planned|paused|done) -->/)?.[1] ?? "active", due: i.body?.match(/<!-- due: (\d{4}-\d\d-\d\d) -->/)?.[1] }))
+  const all = issues.filter((i) => !SONGS.test(i.title)).map((i) => ({ id: i.number, title: i.title, html: i.body_html || "", color: i.body?.match(/^<!-- color: (purple|blue|green|gold|orange|red|grey) -->/)?.[1], look: i.body?.match(/<!-- look: (signal|horizon|candle) -->/)?.[1], at: i.body?.match(/<!-- date: (\d{4}-\d\d-\d\d) -->/)?.[1].concat("T12:00") ?? i.created_at, status: i.body?.match(/<!-- status: (active|planned|paused|done) -->/)?.[1] ?? "active", due: i.body?.match(/<!-- due: (\d{4}-\d\d-\d\d) -->/)?.[1] }))
     .sort((a, b) => new Date(b.at) - new Date(a.at));
   return { posts: all.filter((p) => !LORE.test(p.title) && !JOB.test(p.title)), jobs: all.filter((p) => JOB.test(p.title)), lore: all.filter((p) => LORE.test(p.title)).reverse(), songs };
 }
