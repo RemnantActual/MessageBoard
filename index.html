@@ -46,7 +46,16 @@ footer.wrap { padding-top: 32px; padding-bottom: 48px; font-size: 14px; color: v
 .today h2 { margin: 2px 0 0; font-size: clamp(22px, 5vw, 32px); line-height: 1.2; overflow-wrap: anywhere; }
 .today p { margin: 4px 0 0; color: var(--muted); }
 .today .when { margin: 0; font-size: 14px; }
-.art { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--panel-2); }
+.art { display: block; position: relative; width: 100%; aspect-ratio: 1; background: var(--panel-2); }
+.art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+a .art::before { content: ""; position: absolute; inset: 0; margin: auto; width: 30px; height: 30px; border-radius: 50%; background: rgba(0, 0, 0, 0.75); }
+a .art::after { content: ""; position: absolute; inset: 0; margin: auto; width: 10px; height: 12px; translate: 1px; background: #fff; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+a.today .art::before { width: 60px; height: 60px; }
+a.today .art::after { width: 20px; height: 23px; translate: 3px; }
+a[aria-expanded="true"] .art::after { width: 10px; height: 10px; translate: none; clip-path: none; }
+.embed + .today { grid-template-columns: minmax(0, 1fr); padding-top: 8px; }
+.embed + .today .art { display: none; }
+#song-list > .embed { margin-top: 32px; }
 .caption { white-space: pre-line; overflow-wrap: anywhere; }
 .today + .caption { margin: 8px 0 20px; font-size: 19px; }
 .lore { padding: 0; border-bottom: 1px solid var(--rule); scroll-margin-top: 12px; }
@@ -97,6 +106,42 @@ article .body { margin-top: 14px; }
 .body table { display: block; overflow-x: auto; border-collapse: collapse; }
 .body :is(th, td) { border: 1px solid var(--rule-hi); padding: 6px 10px; text-align: left; }
 
+.embed { position: relative; display: block; width: 100%; margin: 16px 0; padding: 0; border: 0; aspect-ratio: 16 / 9; background: #000; overflow: hidden; }
+.embed.tall { max-width: 325px; aspect-ratio: 9 / 16; }
+.embed.tiktok { max-width: 325px; aspect-ratio: auto; height: 740px; }
+.embed.strip { aspect-ratio: auto; height: 152px; background: none; }
+.embed :is(iframe, img) { display: block; width: 100%; height: 100%; border: 0; object-fit: cover; }
+button.embed { cursor: pointer; }
+button.embed::before, button.embed::after { z-index: 1; }
+button.embed::before { content: ""; position: absolute; inset: 0; margin: auto; width: 68px; height: 68px; border-radius: 50%; background: rgba(0, 0, 0, 0.75); }
+button.embed::after { content: ""; position: absolute; inset: 0; margin: auto; width: 22px; height: 26px; translate: 3px; background: #fff; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+button.embed:hover::before { background: #000; }
+.body :is(video, audio).file { display: block; width: 100%; max-height: 80vh; margin: 16px 0; }
+.body video.file { background: #000; }
+
+/* Posts with their own look, set by a hidden "look" line in the post. */
+.signal, .horizon { position: relative; margin: 36px 0; padding: 0; border: 1px solid; overflow: hidden; text-align: center; --poster: "Oswald", Bahnschrift, "DIN Condensed", "Avenir Next Condensed", "Roboto Condensed", sans-serif-condensed, "Arial Narrow", sans-serif; }
+:is(.signal, .horizon) h2 { font: 700 clamp(40px, 10vw, 76px)/1 var(--poster); font-stretch: condensed; text-transform: uppercase; text-wrap: balance; color: #fff; }
+:is(.signal, .horizon) .stamp { display: block; margin-top: 14px; }
+:is(.signal, .horizon) .body { margin: 0; }
+:is(.signal, .horizon) .embed { margin: 0; }
+.signal { border-color: #2b5446; background: radial-gradient(ellipse 90% 70% at 50% 0, #3d7460, #16302a 55%, #0a1411); }
+.signal > div:first-child { padding: 36px 20px 20px; }
+.signal > div:first-child::before { content: ""; display: block; width: 64px; height: 64px; margin: 0 auto 18px; background: url(uplink.png?v=2) center / contain no-repeat; filter: drop-shadow(0 0 10px rgba(214, 255, 238, 0.7)); }
+.signal h2 { text-shadow: 0 0 22px rgba(214, 255, 238, 0.6); }
+.signal .stamp time { color: #b5d3c7; }
+.signal .body p { margin: 0; padding: 0 20px 24px; font: 500 22px/1.3 var(--poster); letter-spacing: 0.02em; }
+.signal .body a { color: #dcfff0; }
+.signal button.embed::before { inset: auto 16px 16px auto; margin: 0; width: 56px; height: 56px; }
+.signal button.embed::after { inset: auto 34px 32px auto; margin: 0; width: 20px; height: 24px; translate: 2px; }
+.signal::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(rgba(0, 0, 0, 0.22) 0 1px, transparent 1px 3px); }
+.signal:has(iframe)::after { display: none; }
+.horizon { border-color: #333; background: #050505; }
+.horizon > div:first-child { padding: 48px 20px 40px; background: linear-gradient(#050505, #212121); }
+.horizon .stamp time { color: #c9c9c9; }
+.horizon button.embed img { filter: grayscale(1); scale: 1.78; transform-origin: 50% 50%; }
+.horizon .body p { margin: 0; padding: 30px 20px 38px; font: 700 clamp(26px, 6vw, 44px)/1.35 var(--poster); text-transform: uppercase; color: #777; filter: grayscale(1); }
+
 details { padding: 28px 0; }
 summary { cursor: pointer; color: var(--muted); }
 summary:hover { color: var(--text); }
@@ -134,7 +179,7 @@ details .old { padding: 18px 0; border-bottom: 1px solid var(--rule); }
 // other people can't post here. A title of "Notice" or "Notice: ..." goes in the banner.
 const REPO = "RemnantActual/MessageBoard";
 const AUTHOR = "RemnantActual";
-const CACHE = "oh-board-3";
+const CACHE = "oh-board-4";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const NOTICE = /^\s*notice\s*(?::|$)\s*/i;
@@ -146,7 +191,7 @@ const day = (iso) => `<time datetime="${esc(iso)}">${new Date(iso).toLocaleDateS
 
 async function load() {
   // The "full" media type returns each post rendered and sanitised by GitHub, plus
-  // the original text, whose hidden first line holds the banner colour.
+  // the original text, whose hidden lines hold the banner colour, look and date.
   const res = await fetch(`https://api.github.com/repos/${REPO}/issues?state=open&creator=${AUTHOR}&per_page=100`, {
     headers: { Accept: "application/vnd.github.full+json" }
   });
@@ -156,15 +201,111 @@ async function load() {
     .flatMap((i) => i.body.match(/^\[.*\]$/gm) ?? [])
     .map((line) => JSON.parse(line))
     .sort((a, b) => b[0].localeCompare(a[0])); // stable, so same-day order is kept
-  const all = issues.filter((i) => !SONGS.test(i.title)).map((i) => ({ id: i.number, title: i.title, html: i.body_html || "", color: i.body?.match(/^<!-- color: (purple|blue|green|gold|orange|red|grey) -->/)?.[1], at: i.created_at }));
+  const all = issues.filter((i) => !SONGS.test(i.title)).map((i) => ({ id: i.number, title: i.title, html: i.body_html || "", color: i.body?.match(/^<!-- color: (purple|blue|green|gold|orange|red|grey) -->/)?.[1], look: i.body?.match(/<!-- look: (signal|horizon) -->/)?.[1], at: i.body?.match(/<!-- date: (\d{4}-\d\d-\d\d) -->/)?.[1].concat("T12:00") ?? i.created_at }))
+    .sort((a, b) => new Date(b.at) - new Date(a.at));
   return { posts: all.filter((p) => !LORE.test(p.title)), lore: all.filter((p) => LORE.test(p.title)).reverse(), songs };
 }
+
+// Turns video, music and picture links in a post into players. A bare link is
+// replaced; a link with its own words stays, with the player under its paragraph.
+function playerFor(href) {
+  let url;
+  try { url = new URL(href); } catch { return null; }
+  if (url.protocol !== "https:") return null;
+  const host = url.hostname.replace(/^(www|m|music)\./, "");
+  const path = url.pathname;
+  const frame = (src, cls = "") => ({ src, cls });
+  let m;
+
+  if (host === "youtu.be" || host === "youtube.com") {
+    const id = host === "youtu.be" ? path.slice(1).split("/")[0] : url.searchParams.get("v") || path.match(/^\/(?:shorts|live|embed)\/([^/]+)/)?.[1];
+    if (!/^[\w-]{11}$/.test(id ?? "")) return null;
+    const [, h, min, sec] = (url.searchParams.get("t") || url.searchParams.get("start") || "").match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/) ?? [];
+    const start = (h | 0) * 3600 + (min | 0) * 60 + (sec | 0);
+    return { ...frame(`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1${start ? `&start=${start}` : ""}`, path.startsWith("/shorts/") ? "tall" : ""), thumb: `https://i.ytimg.com/vi/${id}/hqdefault.jpg` };
+  }
+  if (host === "vimeo.com" && (m = path.match(/^\/(\d+)(?:\/(\w+))?\/?$/))) return frame(`https://player.vimeo.com/video/${m[1]}?dnt=1${m[2] ? `&h=${m[2]}` : ""}`);
+  if (host === "streamable.com" && (m = path.match(/^\/(\w+)\/?$/))) return frame(`https://streamable.com/e/${m[1]}`);
+  if (host === "tiktok.com" && (m = path.match(/^\/@[^/]+\/video\/(\d+)/))) return frame(`https://www.tiktok.com/embed/v2/${m[1]}`, "tiktok");
+  if (host === "open.spotify.com" && (m = path.match(/^\/(?:intl-\w+\/)?(track|album|playlist|episode|show)\/(\w+)/))) return frame(`https://open.spotify.com/embed/${m[1]}/${m[2]}`, "strip");
+  if (/\.(mp4|webm|mov|m4v)$/i.test(path)) return { file: "video" };
+  if (/\.(mp3|ogg|wav|m4a)$/i.test(path)) return { file: "audio" };
+  if (/\.(png|jpe?g|gif|webp|avif)$/i.test(path) && host !== "github.com") return { file: "img" };
+  return null;
+}
+
+// One thing plays at a time: opening a player closes the one before it.
+let closePlayer = null;
+function openPlayer(p, title, onClose) {
+  closePlayer?.();
+  const box = document.createElement("div");
+  box.className = `embed ${p.cls}`;
+  box.append(frameFor(p, title, "eager"));
+  closePlayer = () => { closePlayer = null; onClose(box); };
+  return box;
+}
+function frameFor(p, title, loading) {
+  const f = document.createElement("iframe");
+  return Object.assign(f, { loading, src: p.src, title, allow: "autoplay; encrypted-media; fullscreen; picture-in-picture", referrerPolicy: "strict-origin-when-cross-origin" });
+}
+
+function embedLinks(root) {
+  for (const body of root.querySelectorAll(".body")) {
+    const last = new Map(); // so several links in one paragraph keep their order
+    for (const a of body.querySelectorAll("a[href]")) {
+      const p = a.querySelector("img") ? null : playerFor(a.href);
+      if (!p) continue;
+      const text = a.textContent.trim();
+      const bare = /^https?:\/\//.test(text);
+      const label = bare ? "video" : text;
+      let el;
+      if (p.file) {
+        el = document.createElement(p.file);
+        el.className = "file";
+        if (p.file === "img") Object.assign(el, { alt: bare ? "" : text, loading: "lazy" });
+        else Object.assign(el, { controls: true, preload: "metadata", playsInline: true });
+        el.src = a.href;
+      } else if (p.thumb) {
+        // Only the picture loads until somebody presses play.
+        el = document.createElement("button");
+        el.type = "button";
+        el.setAttribute("aria-label", `Play ${label}`);
+        const img = Object.assign(document.createElement("img"), { src: p.thumb.replace("hqdefault", "maxresdefault"), alt: "", loading: "lazy" });
+        // Not every video has the big picture. YouTube sends a 120px blank instead.
+        img.addEventListener("load", () => { if (img.naturalWidth <= 120) img.src = p.thumb; }, { once: true });
+        el.append(img);
+        el.addEventListener("click", () => {
+          const box = openPlayer(p, label, (b) => b.replaceWith(el));
+          el.replaceWith(box);
+          box.firstChild.focus();
+        });
+        el.className = `embed ${p.cls}`;
+      } else {
+        el = document.createElement("div");
+        el.className = `embed ${p.cls}`;
+        el.append(frameFor(p, label, "lazy"));
+      }
+      let block = a;
+      while (block.parentElement !== body) block = block.parentElement;
+      (last.get(block) ?? block).after(el);
+      last.set(block, el);
+      if (bare) {
+        if (a.nextSibling?.nodeName === "BR") a.nextSibling.remove();
+        else if (a.previousSibling?.nodeName === "BR") a.previousSibling.remove();
+        a.remove();
+      }
+    }
+    for (const block of last.keys()) if (!block.textContent.trim() && !block.querySelector?.("img, video")) block.remove();
+  }
+}
+// Reloading the posts would cut off whatever is playing.
+const isPlaying = () => Boolean(document.querySelector(".embed iframe[src*='autoplay=1']")) || [...document.querySelectorAll("video, audio")].some((m) => !m.paused);
 
 function renderSongs(songs) {
   const box = document.getElementById("song-list");
   if (!songs.length) return void (box.innerHTML = `<p class="note">No songs yet.</p>`);
   const local = (d, options) => new Date(`${d}T12:00`).toLocaleDateString(undefined, options);
-  const art = (id) => (id ? `<img class="art" src="https://i.ytimg.com/vi/${esc(id)}/mqdefault.jpg" alt="" loading="lazy">` : `<span class="art"></span>`);
+  const art = (id) => (id ? `<span class="art"><img src="https://i.ytimg.com/vi/${esc(id)}/mqdefault.jpg" alt="" loading="lazy"></span>` : `<span class="art"></span>`);
   // No id means the video has been taken off YouTube, so there's nothing to open.
   const link = (id, cls, html) => (id
     ? `<a class="${cls}" href="https://www.youtube.com/watch?v=${esc(id)}" target="_blank" rel="noopener">${html}</a>`
@@ -185,6 +326,23 @@ function renderSongs(songs) {
     html += `<li>${link(id, "song", `${art(id)}<span><b>${esc(title)}</b><small>${esc(artist)}</small></span><time datetime="${esc(date)}">${local(date, { day: "numeric", month: "short" })}</time>`)}${caption(text)}</li>`;
   }
   box.innerHTML = html + (month ? "</ul>" : "");
+  for (const a of box.querySelectorAll("a.today, a.song")) playOnClick(a);
+}
+// Press a song to play it here, press it again to close it. Opening it in a new
+// tab still goes to YouTube.
+function playOnClick(a) {
+  const p = playerFor(a.href);
+  if (!p) return;
+  a.setAttribute("aria-expanded", "false");
+  a.addEventListener("click", (e) => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    if (a.getAttribute("aria-expanded") === "true") return closePlayer();
+    const player = openPlayer(p, a.querySelector("h2, b").textContent, (b) => { b.remove(); a.setAttribute("aria-expanded", "false"); });
+    if (a.matches(".today")) a.before(player); else a.after(player);
+    a.setAttribute("aria-expanded", "true");
+    player.scrollIntoView({ block: "nearest" });
+  });
 }
 
 function showTab() {
@@ -237,10 +395,11 @@ function render({ posts, songs, lore }) {
   if (notices.length) banner.innerHTML = `<div class="wrap"><h2>Notice</h2>${noticeHtml(notices[0])}${day(notices[0].at)}</div>`;
 
   document.getElementById("feed").innerHTML =
-    (news.map((p) => `<article id="post-${p.id}"><div class="${tint(p)}"><h2>${esc(p.title)}</h2>
+    (news.map((p) => `<article id="post-${p.id}" class="${p.look ?? ""}"><div class="${p.look ? "" : tint(p)}"><h2>${esc(p.title)}</h2>
       <a class="stamp" href="#post-${p.id}">${day(p.at)}</a></div>${p.html ? `<div class="body">${p.html}</div>` : ""}</article>`).join("")
       || `<p class="note">No announcements yet.</p>`) +
     (notices.length > 1 ? `<details><summary>Earlier notices</summary>${notices.slice(1).map((p) => `<div class="old">${noticeHtml(p)}${day(p.at)}</div>`).join("")}</details>` : "");
+  for (const id of ["notice", "feed", "lore-list"]) embedLinks(document.getElementById(id));
 }
 
 async function refresh() {
@@ -260,7 +419,7 @@ refresh().then(openLinked);
 // brought back, at most once a minute.
 let last = Date.now();
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden || Date.now() - last < 60000) return;
+  if (document.hidden || Date.now() - last < 60000 || isPlaying()) return;
   last = Date.now();
   refresh();
 });

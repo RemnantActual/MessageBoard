@@ -11,7 +11,14 @@ Update it from Discord with CCN: `/a` → **Site** (Council only).
 - **New lore**: an entry on the Lore tab.
 - **Edit** and **Remove**: pick a post, a lore entry or a recent song from the list.
 
+Links to videos, music and pictures turn into players by themselves: YouTube, Vimeo, Streamable, TikTok, Spotify, and direct links to video, audio and image files. TikTok needs the full link, not the short `vm.tiktok.com` one.
+
 New posts can also go to a Discord channel: pick one at the bottom of the form.
+
+Two hidden lines can go at the top of a post. If you edit the post in CCN, leave them where they are:
+
+- `<!-- date: 2026-12-09 -->` shows that date instead of the real one, and sorts the post by it.
+- `<!-- look: signal -->` (green camera footage) or `<!-- look: horizon -->` (black and white) gives the post its own look.
 
 Songs are kept together in issues titled `Songs` and the year. Use CCN for those rather than editing them by hand.
 
