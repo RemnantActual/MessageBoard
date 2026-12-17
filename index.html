@@ -229,6 +229,11 @@ const STATUS = { active: "Active", planned: "Planned", paused: "On hold", done: 
 // [date, YouTube id, title, artist, id, caption]
 const SONGS = /^Songs \d{4}$/;
 const day = (iso) => `<time datetime="${esc(iso)}">${new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}</time>`;
+// A deadline is a day, or an exact time (UTC) on orders from CCN. A day runs to its end.
+const dueAt = (due) => new Date(due.length > 10 ? due : `${due}T23:59:59`);
+const dueText = (due) => (due.length > 10
+  ? `<time datetime="${esc(due)}">${dueAt(due).toLocaleString(undefined, { day: "numeric", month: "long", hour: "numeric", minute: "2-digit" })}</time>`
+  : day(`${due}T12:00`));
 
 async function load() {
   // The "full" media type returns each post rendered and sanitised by GitHub, plus
@@ -242,7 +247,7 @@ async function load() {
     .flatMap((i) => i.body.match(/^\[.*\]$/gm) ?? [])
     .map((line) => JSON.parse(line))
     .sort((a, b) => b[0].localeCompare(a[0])); // stable, so same-day order is kept
-  const all = issues.filter((i) => !SONGS.test(i.title)).map((i) => ({ id: i.number, title: i.title, html: i.body_html || "", color: i.body?.match(/^<!-- color: (purple|blue|green|gold|orange|red|grey) -->/)?.[1], look: i.body?.match(/<!-- look: (signal|horizon|candle) -->/)?.[1], at: i.body?.match(/<!-- date: (\d{4}-\d\d-\d\d) -->/)?.[1].concat("T12:00") ?? i.created_at, status: i.body?.match(/<!-- status: (active|planned|paused|done) -->/)?.[1] ?? "active", due: i.body?.match(/<!-- due: (\d{4}-\d\d-\d\d) -->/)?.[1] }))
+  const all = issues.filter((i) => !SONGS.test(i.title)).map((i) => ({ id: i.number, title: i.title, html: i.body_html || "", color: i.body?.match(/^<!-- color: (purple|blue|green|gold|orange|red|grey) -->/)?.[1], look: i.body?.match(/<!-- look: (signal|horizon|candle) -->/)?.[1], at: i.body?.match(/<!-- date: (\d{4}-\d\d-\d\d) -->/)?.[1].concat("T12:00") ?? i.created_at, status: i.body?.match(/<!-- status: (active|planned|paused|done) -->/)?.[1] ?? "active", due: i.body?.match(/<!-- due: (\d{4}-\d\d-\d\d(?:T\d\d:\d\dZ)?) -->/)?.[1] }))
     .sort((a, b) => new Date(b.at) - new Date(a.at));
   return { posts: all.filter((p) => !LORE.test(p.title) && !JOB.test(p.title)), jobs: all.filter((p) => JOB.test(p.title)), lore: all.filter((p) => LORE.test(p.title)).reverse(), songs };
 }
@@ -417,7 +422,7 @@ function renderProjects(jobs) {
   const was = new Set([...box.querySelectorAll("details[open]")].map((d) => d.id)); // keep your place on a refresh
   const fold = (id) => `id="${id}"${was.has(id) ? " open" : ""}`;
   const row = (p) => `<details class="job" ${fold(`project-${p.id}`)}><summary><h3>${esc(p.title.replace(JOB, ""))}</h3>
-    <span class="state"><b class="${p.status}">${STATUS[p.status]}</b>${p.due && p.status !== "done" ? ` · Due ${day(`${p.due}T12:00`)}` : ""}</span></summary>${p.html ? `<div class="body">${p.html}</div>` : ""}</details>`;
+    <span class="state"><b class="${p.status}">${STATUS[p.status]}</b>${p.due && p.status !== "done" ? ` · Due ${dueText(p.due)}` : ""}</span></summary>${p.html ? `<div class="body">${p.html}</div>` : ""}</details>`;
   const order = Object.keys(STATUS);
   const current = projects.filter((p) => p.status !== "done").sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
   const done = projects.filter((p) => p.status === "done");
@@ -433,11 +438,15 @@ function renderProjects(jobs) {
 
 // The bar is only there while an order is active and its deadline hasn't passed.
 const bar = document.getElementById("orders");
-let barText = "";
+let barText = "", barTimer;
 function renderOrders(jobs) {
-  const orders = jobs.filter((p) => /^\s*order/i.test(p.title) && p.status === "active" && !(p.due && new Date(`${p.due}T23:59:59`) < new Date()));
-  const plain = (html) => new DOMParser().parseFromString(html, "text/html").body.textContent.replace(/\s+/g, " ").trim();
-  const text = orders.map((p) => [`<b>Order: ${esc(p.title.replace(JOB, ""))}</b>`, esc(plain(p.html)), p.due && `Due ${day(`${p.due}T12:00`)}`].filter(Boolean).join(" · ")).join(" &nbsp;//&nbsp; ");
+  const orders = jobs.filter((p) => /^\s*order/i.test(p.title) && p.status === "active" && !(p.due && dueAt(p.due) <= new Date()));
+  // Takes an order down the moment its time is up, on a page that's still open.
+  const next = Math.min(...orders.filter((p) => p.due).map((p) => dueAt(p.due) - Date.now()));
+  clearTimeout(barTimer);
+  if (next < 86400000) barTimer = setTimeout(() => renderOrders(jobs), next + 500);
+  const plain = (html) => [...new DOMParser().parseFromString(html, "text/html").body.children].map((el) => el.textContent.replace(/\s+/g, " ").trim()).filter(Boolean).join(" · ");
+  const text = orders.map((p) => [`<b>Order: ${esc(p.title.replace(JOB, ""))}</b>`, esc(plain(p.html)), p.due && `Due ${dueText(p.due)}`].filter(Boolean).join(" · ")).join(" &nbsp;//&nbsp; ");
   bar.hidden = !orders.length;
   bar.className = `orders ${orders[0]?.color ? `tint ${orders[0].color}` : ""}`;
   if (text === barText) return; // a refresh doesn't restart the scroll

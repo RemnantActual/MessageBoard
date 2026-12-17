@@ -8,14 +8,17 @@ Update it from Discord with CCN: `/a` → **Site** (Council only).
 - **New notice**: the banner at the top. The newest notice replaces the last one.
 - **New announcement**: a post with a title, listed below the banner.
 - **SOTD**: today's song, from a YouTube link and an optional caption.
+- **New project**: an entry on the Projects tab, with a status and an optional due date.
 - **New lore**: an entry on the Lore tab.
-- **Edit** and **Remove**: pick a post, a lore entry or a recent song from the list.
+- **Edit** and **Remove**: pick a post, a project, a lore entry or a recent song from the list.
+
+An order posted with `/a` → **Order** scrolls in a bar under the header by itself, and comes down when it ends.
 
 Links to videos, music and pictures turn into players by themselves: YouTube, Vimeo, Streamable, TikTok, Spotify, and direct links to video, audio and image files. TikTok needs the full link, not the short `vm.tiktok.com` one.
 
 New posts can also go to a Discord channel: pick one at the bottom of the form.
 
-Two hidden lines can go at the top of a post. If you edit the post in CCN, leave them where they are:
+Two hidden lines can go at the top of a post. CCN's forms set them for you; by hand, they look like this:
 
 - `<!-- date: 2026-12-09 -->` shows that date instead of the real one, and sorts the post by it.
 - `<!-- look: signal -->` (green camera footage), `<!-- look: horizon -->` (black and white) or `<!-- look: candle -->` (one lit candle) gives the post its own look.
@@ -23,7 +26,7 @@ Two hidden lines can go at the top of a post. If you edit the post in CCN, leave
 Posts titled `Project: ...` go on the Projects tab. Posts titled `Order: ...` scroll by in a bar under the header, which is only there while an order is active. Two hidden lines at the top of either one set:
 
 - `<!-- status: active -->`, or `planned`, `paused` or `done`. Without one it's active. Done projects fold away under the list; an order only shows while it's active.
-- `<!-- due: 2026-12-31 -->` shows a deadline. An order goes away once it has passed.
+- `<!-- due: 2026-12-31 -->` shows a deadline. An order goes away once it has passed. CCN gives orders an exact time, like `2026-12-31T18:00Z`.
 
 Songs are kept together in issues titled `Songs` and the year. Use CCN for those rather than editing them by hand.
 
