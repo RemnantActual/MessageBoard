@@ -358,7 +358,9 @@
     "effort": {
       "order": 6.0,
       "checkin": 1,
-      "token": 1.5
+      "token": 1.5,
+      "chat": 0.03,
+      "chatCap": 60
     },
     "factions": {
       "terminids": {
@@ -396,5 +398,40 @@
     },
     "cutOff": 0.15
   },
-  "origin": "empty-chair"
+  "origin": "empty-chair",
+  "presets": {
+    "blitz": {
+      "name": "Blitz",
+      "days": 3,
+      "defendHours": 4,
+      "trendHours": 6,
+      "strengthPerDay": 0.12,
+      "pace": 3
+    },
+    "skirmish": {
+      "name": "Skirmish",
+      "days": 7,
+      "defendHours": 8,
+      "trendHours": 12,
+      "strengthPerDay": 0.06,
+      "pace": 2
+    },
+    "standard": {
+      "name": "Standard",
+      "days": 28,
+      "defendHours": 24,
+      "trendHours": 24,
+      "strengthPerDay": 0.03,
+      "pace": 1
+    },
+    "campaign": {
+      "name": "Campaign",
+      "days": 60,
+      "defendHours": 48,
+      "trendHours": 48,
+      "strengthPerDay": 0.015,
+      "pace": 0.5
+    }
+  },
+  "defaultPreset": "standard"
 }
