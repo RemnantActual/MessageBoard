@@ -28,8 +28,10 @@ Posts titled `Project: ...` go on the Projects tab. Posts titled `Order: ...` sc
 - `<!-- status: active -->`, or `planned`, `paused` or `done`. Without one it's active. Done projects fold away under the list; an order only shows while it's active.
 - `<!-- due: 2026-12-31 -->` shows a deadline. An order goes away once it has passed. CCN gives orders an exact time, like `2026-12-31T18:00Z`.
 
+A post titled `Front: Terminids`, `Front: Automatons` or `Front: Illuminate` gives the whole board, Null Route included, that faction's colours while it's open: amber, red or violet. Close it to go back to green. The page never says which faction it is. An order can do the same while it's active, with `<!-- front: automatons -->` (or `terminids`, `illuminate`) at the top; an order's front wins over a Front post. To see a faction's colours on your own screen without changing anything, add `?front=automatons` to the page address (`?front=none` for the normal green).
+
 Songs are kept together in issues titled `Songs` and the year. Use CCN for those rather than editing them by hand.
 
-Behind the scenes each post is an issue in this repo, and the page only shows issues opened by `RemnantActual`. If the bot is down, do it here instead: [open an issue](https://github.com/RemnantActual/MessageBoard/issues/new) to post (start the title with `Notice:` for the banner, `Lore:` for the Lore tab, `Project:` for the Projects tab, or `Order:` for the scrolling bar), edit it to change it, close it to take it down.
+Behind the scenes each post is an issue in this repo, and the page only shows issues opened by `RemnantActual`. If the bot is down, do it here instead: [open an issue](https://github.com/RemnantActual/MessageBoard/issues/new) to post (start the title with `Notice:` for the banner, `Lore:` for the Lore tab, `Project:` for the Projects tab, `Order:` for the scrolling bar, or `Front:` for a faction's colours), edit it to change it, close it to take it down.
 
 New posts can take a minute or so to show. Everything here is public.
