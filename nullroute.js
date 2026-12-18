@@ -8,6 +8,8 @@ const arrow = (deg) => up.replace("%S", deg ? ` style="transform:rotate(${deg}de
 
 const css = `
 #nr { --rule2: var(--rule-hi); --red: #ff4d5e; --ice: #7fd8ff; padding: 26px 0 8px; }
+/* The board's accent is red under that faction (see FRONT in index.html), so Mirror nodes go amber to stay apart. */
+:root[data-front="automatons"] #nr { --red: #ffb22e; }
 #nr * { min-width: 0; }
 #nr button { font: inherit; color: inherit; cursor: pointer; }
 #nr :focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
@@ -52,9 +54,9 @@ const css = `
 #nr .card h2.red { color: var(--red); }
 #nr .card p { margin: 0 0 16px; color: var(--muted); }
 #nr .btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
-#nr .btn { min-height: 46px; padding: 0 18px; border: 1px solid var(--green); background: rgba(78, 240, 138, 0.12); color: var(--green); font: 700 16px/1 var(--display); text-transform: uppercase; }
+#nr .btn { min-height: 46px; padding: 0 18px; border: 1px solid var(--green); background: rgba(78, 240, 138, 0.12); background: color-mix(in srgb, var(--green) 12%, transparent); color: var(--green); font: 700 16px/1 var(--display); text-transform: uppercase; }
 #nr .btn.alt { border-color: var(--rule2); background: transparent; color: var(--text); }
-#nr .btn:hover { background: rgba(78, 240, 138, 0.22); }
+#nr .btn:hover { background: rgba(78, 240, 138, 0.22); background: color-mix(in srgb, var(--green) 22%, transparent); }
 #nr .small { font: 13px/1.4 var(--mono); color: var(--muted); margin-top: 14px; }
 #nr .line { display: block; margin: 0 0 14px; padding: 10px; border: 1px dashed var(--rule2); font: 14px/1.5 var(--mono); color: var(--green); user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; }
 #nr .endstats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0 0 14px; }
@@ -63,9 +65,9 @@ const css = `
 #nr .endstats span { font: 13px/1.3 var(--mono); color: var(--muted); }
 #nr .pad { display: none; grid-template-columns: repeat(3, 68px); grid-template-rows: repeat(3, 68px); gap: 10px; justify-content: center; margin: 20px auto 4px; touch-action: none; overscroll-behavior: contain; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 @media (hover: none), (pointer: coarse), (max-width: 760px) { #nr .pad { display: grid; } }
-#nr .pad button { border: 1px solid var(--rule2); background: rgba(78, 240, 138, 0.05); color: var(--green); border-radius: 12px; display: grid; place-items: center; touch-action: none; -webkit-tap-highlight-color: transparent; }
+#nr .pad button { border: 1px solid var(--rule2); background: rgba(78, 240, 138, 0.05); background: color-mix(in srgb, var(--green) 5%, transparent); color: var(--green); border-radius: 12px; display: grid; place-items: center; touch-action: none; -webkit-tap-highlight-color: transparent; }
 #nr .pad button svg { width: 30px; height: 30px; fill: currentColor; }
-#nr .pad button.on { background: rgba(78, 240, 138, 0.28); border-color: var(--green); }
+#nr .pad button.on { background: rgba(78, 240, 138, 0.28); background: color-mix(in srgb, var(--green) 28%, transparent); border-color: var(--green); }
 #nr .pad .u { grid-area: 1/2; } #nr .pad .l { grid-area: 2/1; } #nr .pad .c { grid-area: 2/2; font: 13px var(--mono); color: var(--muted); } #nr .pad .r { grid-area: 2/3; } #nr .pad .d { grid-area: 3/2; }
 #nr .keys { margin: 14px 0 0; font: 13px/1.5 var(--mono); color: var(--muted); text-align: center; }
 @media (hover: none), (pointer: coarse) { #nr .keys { display: none; } }
@@ -159,7 +161,19 @@ box.innerHTML = `<style>${css}</style>
 const $ = (id) => document.getElementById("nr-" + id);
 const cv = $("cv"), cx = cv.getContext("2d");
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const GREEN = "#4ef08a", RED = "#ff4d5e", ICE = "#7fd8ff", MUT = "#8e9b96";
+const ICE = "#7fd8ff", MUT = "#8e9b96";
+// Green and red come from the page, so the map follows the board when it's set to a faction's colours.
+let GREEN = "#4ef08a", RED = "#ff4d5e", RGB = "78,240,138";
+const tint = (a) => `rgba(${RGB},${a})`;
+function readColours() {
+  const nr = document.getElementById("nr");
+  if (!nr) return;
+  const css = getComputedStyle(nr);
+  GREEN = css.getPropertyValue("--green").trim() || GREEN;
+  RED = css.getPropertyValue("--red").trim() || RED;
+  const [r, g, b] = (GREEN.match(/^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i)?.slice(1) ?? ["4e", "f0", "8a"]).map((h) => parseInt(h, 16));
+  RGB = `${r},${g},${b}`;
+}
 const OPP = { U: "D", D: "U", L: "R", R: "L" };
 const ROT = { U: 0, R: 90, D: 180, L: 270 };
 const KEYS = { ArrowUp: "U", KeyW: "U", ArrowDown: "D", KeyS: "D", ArrowLeft: "L", KeyA: "L", ArrowRight: "R", KeyD: "R" };
@@ -421,6 +435,7 @@ function packet() {
 function line(p, ox, oy) { cx.beginPath(); cx.moveTo(ox + p[0].x, oy + p[0].y); for (let i = 1; i < p.length; i++) cx.lineTo(ox + p[i].x, oy + p[i].y); cx.stroke(); }
 
 function draw(now) {
+  readColours();
   fit();
   cx.setTransform(DPR, 0, 0, DPR, 0, 0);
   cx.clearRect(0, 0, W, H);
@@ -428,7 +443,7 @@ function draw(now) {
   const ox = W * 0.36 - V.cam, oy = H / 2;
 
   // Grid that slides with the route.
-  cx.strokeStyle = "rgba(78,240,138,.06)"; cx.lineWidth = 1;
+  cx.strokeStyle = tint(0.06); cx.lineWidth = 1;
   cx.beginPath();
   for (let x = ((ox % 40) + 40) % 40; x < W; x += 40) { cx.moveTo(x + 0.5, 0); cx.lineTo(x + 0.5, H); }
   for (let y = ((oy % 40) + 40) % 40; y < H; y += 40) { cx.moveTo(0, y + 0.5); cx.lineTo(W, y + 0.5); }
@@ -442,7 +457,7 @@ function draw(now) {
     const lit = n.seen && m.seen;
     cx.setLineDash(lit ? [] : [4, 6]);
     cx.lineWidth = lit ? 2.5 : 1.5;
-    cx.strokeStyle = n.skip || m.skip ? "rgba(142,155,150,.14)" : lit ? GREEN : "rgba(78,240,138,.3)";
+    cx.strokeStyle = n.skip || m.skip ? "rgba(142,155,150,.14)" : lit ? GREEN : tint(0.3);
     line(p, ox, oy);
   }
   cx.setLineDash([]);
@@ -469,7 +484,7 @@ function draw(now) {
     cx.strokeRect(-s, -s, s * 2, s * 2);
     cx.setLineDash([]);
     if (n.done || n.type === "start") { cx.fillStyle = col; cx.fillRect(-s + 3, -s + 3, s * 2 - 6, s * 2 - 6); }
-    else if (n.type === "blackout") { cx.fillStyle = "rgba(78,240,138,.35)"; for (let k = -s + 3; k < s - 2; k += 4) cx.fillRect(-s + 3, k, s * 2 - 6, 1.5); }
+    else if (n.type === "blackout") { cx.fillStyle = tint(0.35); for (let k = -s + 3; k < s - 2; k += 4) cx.fillRect(-s + 3, k, s * 2 - 6, 1.5); }
     cx.restore();
     if (n.type === "op" && !n.done) {
       cx.fillStyle = n.skip ? "rgba(142,155,150,.5)" : ICE;
