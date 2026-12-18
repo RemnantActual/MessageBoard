@@ -1,0 +1,267 @@
+{
+  "home": "outer-heaven",
+  "layers": [
+    {
+      "id": "genesis",
+      "name": "Genesis Global",
+      "x": 130
+    },
+    {
+      "id": "larry",
+      "name": "Larry Universe",
+      "x": 420
+    },
+    {
+      "id": "record",
+      "name": "World's Record",
+      "x": 710
+    },
+    {
+      "id": "home",
+      "name": "Home",
+      "x": 905
+    }
+  ],
+  "sectors": [
+    {
+      "id": "genesis-tower",
+      "name": "Genesis Tower",
+      "layer": "genesis",
+      "y": 80,
+      "start": "lost"
+    },
+    {
+      "id": "ascension-floors",
+      "name": "Ascension Floors",
+      "layer": "genesis",
+      "y": 185,
+      "start": "lost"
+    },
+    {
+      "id": "hurtbreak-wonderland",
+      "name": "Hurtbreak Wonderland",
+      "layer": "genesis",
+      "y": 290,
+      "start": "lost"
+    },
+    {
+      "id": "ledger-vault",
+      "name": "Ledger Vault",
+      "layer": "genesis",
+      "y": 395,
+      "start": "lost"
+    },
+    {
+      "id": "empty-chair",
+      "name": "The Empty Chair",
+      "layer": "genesis",
+      "y": 500,
+      "start": "lost"
+    },
+    {
+      "id": "lusitania-wreck",
+      "name": "Lusitania Wreck",
+      "layer": "larry",
+      "y": 80,
+      "start": 40
+    },
+    {
+      "id": "lithia-springs-house",
+      "name": "Lithia Springs House",
+      "layer": "larry",
+      "y": 185,
+      "start": "held"
+    },
+    {
+      "id": "hallway-of-lights",
+      "name": "Hallway of Lights",
+      "layer": "larry",
+      "y": 290,
+      "start": 60
+    },
+    {
+      "id": "the-tree",
+      "name": "The Tree",
+      "layer": "larry",
+      "y": 395,
+      "start": "held"
+    },
+    {
+      "id": "pumpkin-patch",
+      "name": "Pumpkin Patch",
+      "layer": "larry",
+      "y": 500,
+      "start": "held"
+    },
+    {
+      "id": "hadeon",
+      "name": "Hadeon",
+      "layer": "record",
+      "y": 80,
+      "start": "held"
+    },
+    {
+      "id": "charon-prime",
+      "name": "Charon Prime",
+      "layer": "record",
+      "y": 185,
+      "start": "held"
+    },
+    {
+      "id": "genesis-prime",
+      "name": "Genesis Prime",
+      "layer": "record",
+      "y": 290,
+      "start": "held"
+    },
+    {
+      "id": "snapshot-archive",
+      "name": "Snapshot Archive",
+      "layer": "record",
+      "y": 395,
+      "start": "held"
+    },
+    {
+      "id": "third-lock",
+      "name": "The Third Lock",
+      "layer": "record",
+      "y": 500,
+      "start": "held"
+    },
+    {
+      "id": "outer-heaven",
+      "name": "Outer Heaven",
+      "layer": "home",
+      "y": 290,
+      "start": "held"
+    }
+  ],
+  "lanes": [
+    [
+      "genesis-tower",
+      "ascension-floors"
+    ],
+    [
+      "ascension-floors",
+      "hurtbreak-wonderland"
+    ],
+    [
+      "hurtbreak-wonderland",
+      "ledger-vault"
+    ],
+    [
+      "ledger-vault",
+      "empty-chair"
+    ],
+    [
+      "lusitania-wreck",
+      "lithia-springs-house"
+    ],
+    [
+      "lithia-springs-house",
+      "hallway-of-lights"
+    ],
+    [
+      "hallway-of-lights",
+      "the-tree"
+    ],
+    [
+      "the-tree",
+      "pumpkin-patch"
+    ],
+    [
+      "hadeon",
+      "charon-prime"
+    ],
+    [
+      "charon-prime",
+      "genesis-prime"
+    ],
+    [
+      "genesis-prime",
+      "snapshot-archive"
+    ],
+    [
+      "snapshot-archive",
+      "third-lock"
+    ],
+    [
+      "genesis-tower",
+      "lusitania-wreck"
+    ],
+    [
+      "hurtbreak-wonderland",
+      "hallway-of-lights"
+    ],
+    [
+      "ledger-vault",
+      "the-tree"
+    ],
+    [
+      "empty-chair",
+      "pumpkin-patch"
+    ],
+    [
+      "lusitania-wreck",
+      "hadeon"
+    ],
+    [
+      "hallway-of-lights",
+      "charon-prime"
+    ],
+    [
+      "the-tree",
+      "snapshot-archive"
+    ],
+    [
+      "pumpkin-patch",
+      "third-lock"
+    ],
+    [
+      "genesis-prime",
+      "outer-heaven"
+    ],
+    [
+      "charon-prime",
+      "outer-heaven"
+    ],
+    [
+      "snapshot-archive",
+      "outer-heaven"
+    ]
+  ],
+  "balance": {
+    "effort": {
+      "order": 10,
+      "checkin": 1,
+      "token": 1.5
+    },
+    "factions": {
+      "terminids": {
+        "regen": 0.3,
+        "defence": 1.0,
+        "spread": 0.03,
+        "strike": 0
+      },
+      "automatons": {
+        "regen": 0.2,
+        "defence": 1.5,
+        "spread": 0.018,
+        "strike": 0
+      },
+      "illuminate": {
+        "regen": 0.25,
+        "defence": 1.2,
+        "spread": 0.01,
+        "strike": 0.01
+      }
+    },
+    "campaign": {
+      "hours": 24,
+      "need": 18,
+      "failedAt": 35,
+      "max": 3
+    },
+    "isolatedRegen": 0.5
+  }
+}
