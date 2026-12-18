@@ -198,16 +198,21 @@ a.song[aria-expanded="true"] b::after { content: " // playing"; font: 11px/1 var
 @media (max-width: 520px) { .tabs .wrap { gap: 16px; } .tabs a { font-size: 15px; } .today { grid-template-columns: 112px minmax(0, 1fr); gap: 16px; } }
 @media (max-width: 370px) { .tabs .wrap { gap: 12px; } .tabs a { font-size: 14px; } }
 
-/* The latest notice: a see-through panel in HUD brackets, washed in its banner colour if it has one. */
-.notice { padding: 28px 0 4px; }
-.notice .panel { padding: 26px 22px 24px; border: 1px solid var(--rule-hi); background: var(--panel); }
-.notice .panel > h2 { margin: 0 0 12px; font: 13px/1.4 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--green); }
-.notice .panel > h2::before { content: "// "; }
-.notice .body { font: 600 clamp(22px, 4.4vw, 30px)/1.3 var(--display); text-wrap: pretty; }
-.notice .body.long { font: 19px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-.notice .body strong { font-weight: 700; }
+/* The latest notice reads like a terminal readout: a header row with "// NOTICE" and the date,
+   a bold headline, then the message in plain text. The notice's colour runs down its left edge. */
+.notice { padding: 24px 0 0; }
+.notice .panel { padding: 0 20px 20px; border: 1px solid var(--rule-hi); border-left: 3px solid var(--c, var(--green)); background: var(--panel); }
+.notice .head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap; margin: 0 -20px 16px; padding: 11px 20px; border-bottom: 1px solid var(--rule); }
+.notice .head h2 { margin: 0; font: 13px/1.4 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; }
+.notice .head h2::before { content: "// "; }
+.notice .head time { font-size: 13px; }
+.notice .body { font: 600 clamp(22px, 5.4vw, 28px)/1.25 var(--display); text-wrap: pretty; }
+.notice .body.long, .notice .body:has(strong) { font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.notice .body:has(strong) { color: var(--muted); }
+.notice .body strong { display: block; margin-bottom: 8px; font: 700 clamp(22px, 5.4vw, 28px)/1.15 var(--display); letter-spacing: 0.01em; color: var(--text); }
+.notice .body strong + br { display: none; }
 .notice .sub { margin: 0 0 8px; color: var(--muted); font-family: var(--mono); }
-.notice time { display: block; margin-top: 16px; }
+@media (max-width: 520px) { .notice .panel { padding: 0 16px 18px; } .notice .head { margin: 0 -16px 14px; padding: 10px 16px; } }
 
 main { padding-top: 8px; padding-bottom: 72px; }
 article { padding: 32px 0; border-bottom: 1px solid var(--rule); scroll-margin-top: 64px; }
@@ -298,18 +303,21 @@ details .old { padding: 18px 0; border-bottom: 1px solid var(--rule); }
 /* Banner colours; the names match COLORS in CCN's src/lib/site.js. */
 .purple { --c: #5f2d8f; } .blue { --c: #1c5299; } .green { --c: #17663b; } .orange { --c: #a6470d; }
 .red { --c: #a0202d; } .grey { --c: #48545a; } .gold { --c: #edbf2f; }
+/* On black, the darker colours are lifted for the notice's label so they stay readable. */
+.notice .panel:is(.purple, .blue, .green, .orange, .red, .grey) { --c-text: color-mix(in srgb, var(--c) 55%, #fff); }
+.notice .head h2 { color: var(--c-text, var(--c, var(--green))); }
 .tint { background: var(--c); border-color: var(--c); --on: #fff; }
 .tint.gold { --on: #1b1500; }
-.tint, .tint :is(.panel > h2, .sub, .stamp, a, time, .body *) { color: var(--on); }
+.tint, .tint :is(.sub, .stamp, a, time, .body *) { color: var(--on); }
 .tint .body blockquote { border-color: currentColor; }
 .tint .body :is(code, pre) { background: rgba(0, 0, 0, 0.25); color: inherit; }
 .tint.gold .body :is(code, pre) { background: rgba(0, 0, 0, 0.1); }
 /* Where the browser can mix colours, notices and post headers are see-through washes of their colour
    with white text, and the colour itself on the edges, brackets and labels. The scrolling bar stays solid. */
 @supports (background: color-mix(in srgb, red 50%, transparent)) {
-  :is(.panel, article > div).tint { background: color-mix(in srgb, var(--c) 22%, transparent); border-color: color-mix(in srgb, var(--c) 70%, transparent); --on: var(--text); }
+  article > div.tint { background: color-mix(in srgb, var(--c) 22%, transparent); border-color: color-mix(in srgb, var(--c) 70%, transparent); --on: var(--text); }
   .hud:has(> .tint)::before, .hud:has(> .tint)::after { border-color: color-mix(in srgb, var(--c) 55%, #fff); }
-  :is(.panel, article > div).tint :is(.panel > h2, .stamp, time) { color: color-mix(in srgb, var(--c) 45%, #fff); }
+  article > div.tint :is(.stamp, time) { color: color-mix(in srgb, var(--c) 45%, #fff); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -677,7 +685,8 @@ function render({ posts, jobs, songs, lore }) {
   const banner = document.getElementById("notice");
   banner.hidden = !notices.length;
   banner.className = "notice";
-  if (notices.length) banner.innerHTML = `<div class="wrap"><div class="hud ${notices[0].color ?? ""}"><div class="panel ${tint(notices[0])}"><h2>Notice</h2>${noticeHtml(notices[0])}${day(notices[0].at)}</div></div></div>`;
+  // The notice's colour marks its edge and label; the panel itself stays see-through.
+  if (notices.length) banner.innerHTML = `<div class="wrap"><div class="hud"><div class="panel ${notices[0].color ?? ""}"><div class="head"><h2>Notice</h2>${day(notices[0].at)}</div>${noticeHtml(notices[0])}</div></div></div>`;
 
   document.getElementById("feed").innerHTML = (news.length ? `<p class="label">Announcements <small>${news.length}</small></p>` : "") +
     (news.map((p) => `<article id="post-${p.id}" class="${p.look ?? `hud ${p.color ?? ""}`}"><div class="${p.look ? "" : tint(p)}"><h2>${esc(p.title)}</h2>
