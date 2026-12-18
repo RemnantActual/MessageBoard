@@ -203,7 +203,7 @@ a.song[aria-expanded="true"] b::after { content: " // playing"; font: 11px/1 var
 .songs .caption { margin: 6px 0 2px 66px; font-size: 15px; line-height: 1.5; }
 @media (max-width: 520px) { .tabs .wrap { gap: 16px; } .tabs a { font-size: 15px; } .today { grid-template-columns: 112px minmax(0, 1fr); gap: 16px; } }
 @media (max-width: 370px) { .tabs .wrap { gap: 12px; } .tabs a { font-size: 14px; } }
-/* Five tabs don't fit across a phone, so on narrow screens the row slides sideways. */
+/* Six tabs don't fit across a phone, so on narrow screens the row slides sideways. */
 @media (max-width: 760px) {
   .tabs .wrap { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; }
   .tabs .wrap::-webkit-scrollbar { display: none; }
@@ -414,6 +414,55 @@ details .old { padding: 18px 0; border-bottom: 1px solid var(--rule); }
   article > div.tint :is(.stamp, time) { color: color-mix(in srgb, var(--c) 45%, #fff); }
 }
 
+/* The War tab: the sim's map, what's being fought over, the feed and the totals (data/war.json).
+   Held ground is always the Remnant green; hostile ground takes the board's front colour, grey with no front. */
+#war-box { --ours: #4ef08a; --enemy: #8e9b96; padding-top: 24px; }
+:root[data-front] #war-box { --enemy: var(--green); }
+.war-top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap; margin-bottom: 14px; font: 13px/1.4 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.war-top b { font: 700 22px/1.2 var(--display); letter-spacing: 0.02em; color: var(--text); }
+.war-top .hot { color: var(--enemy); }
+.war-top .preview { padding: 2px 8px; border: 1px dashed var(--muted); }
+.war-map { position: relative; border: 1px solid var(--rule-hi); background: var(--panel); overflow-x: auto; overscroll-behavior-x: contain; }
+.war-map svg { display: block; width: 100%; min-width: 680px; height: auto; font-family: var(--mono); }
+.war-map .layer { font-size: 15px; letter-spacing: 0.14em; fill: var(--muted); text-transform: uppercase; }
+.war-map .lane { stroke: var(--rule-hi); stroke-width: 2; }
+.war-map .lane.front { stroke: var(--enemy); stroke-dasharray: 6 6; opacity: 0.8; }
+.war-map .lane.hostile { stroke: var(--enemy); opacity: 0.35; }
+.war-map .node { fill: #050806; stroke-width: 3; }
+.war-map .held .node { stroke: var(--ours); }
+.war-map .lost .node { stroke: var(--enemy); fill: color-mix(in srgb, var(--enemy) 28%, #000); }
+.war-map .contested .node { stroke: var(--rule-hi); }
+.war-map .arc { fill: none; stroke: var(--ours); stroke-width: 5; transform-box: fill-box; transform-origin: center; transform: rotate(-90deg); }
+.war-map .pct { font-size: 15px; fill: var(--text); text-anchor: middle; dominant-baseline: central; }
+.war-map .name { font-size: 17px; fill: var(--text); text-anchor: middle; paint-order: stroke; stroke: #000; stroke-width: 6px; stroke-linejoin: round; }
+.war-map .lost .name { fill: var(--muted); }
+.war-map .ring { fill: none; stroke: var(--enemy); stroke-width: 2; stroke-dasharray: 5 5; animation: war-pulse 1.6s ease-in-out infinite; }
+.war-map .home .node { stroke-width: 4; }
+@keyframes war-pulse { 50% { opacity: 0.25; } }
+.war-swipe { display: none; margin: 8px 0 0; font: 12px/1.4 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+@media (max-width: 700px) { .war-swipe { display: block; } }
+.war-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; margin-top: 28px; }
+@media (max-width: 680px) { .war-cols { grid-template-columns: minmax(0, 1fr); } }
+.war-list { list-style: none; margin: 0; padding: 0; }
+.war-list li { padding: 12px 0; border-bottom: 1px solid var(--rule); }
+.war-list .row { display: flex; justify-content: space-between; gap: 12px; font: 600 16px/1.3 var(--display); }
+.war-list .row small { font: 12px/1.6 var(--mono); letter-spacing: 0.08em; color: var(--muted); text-transform: uppercase; white-space: nowrap; }
+.war-list .row small.hot { color: var(--enemy); }
+.war-bar { height: 6px; margin-top: 8px; background: color-mix(in srgb, var(--enemy) 30%, #000); border: 1px solid var(--rule-hi); }
+.war-bar i { display: block; height: 100%; background: var(--ours); }
+.war-feed li { display: grid; grid-template-columns: 9.2em minmax(0, 1fr); gap: 10px; font-size: 15px; line-height: 1.45; }
+.war-feed time { font: 12px/1.9 var(--mono); color: var(--muted); white-space: nowrap; }
+.war-feed .loss, .war-feed .alert { color: color-mix(in srgb, var(--enemy) 70%, #fff); }
+.war-feed .win { color: var(--ours); }
+.war-feed .admin { color: var(--text); font-style: italic; }
+.war-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; margin-top: 28px; border: 1px solid var(--rule-hi); background: var(--rule-hi); }
+.war-stats div { padding: 12px 14px; background: #000; font: 12px/1.3 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.war-stats b { display: block; margin-bottom: 4px; font: 700 24px/1 var(--display); color: var(--text); letter-spacing: 0; }
+@media (max-width: 520px) { .war-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.war-history { margin-top: 28px; }
+.war-history svg { display: block; width: 100%; height: 90px; border: 1px solid var(--rule-hi); background: var(--panel); }
+@media (prefers-reduced-motion: reduce) { .war-map .ring { animation: none; } }
+
 @media (prefers-reduced-motion: reduce) {
   .candle > div:first-child::before, .candle::after, .glitch-in, a.today:hover .art img, a.song:hover .art img, h1.glitching, h1.glitching::before, h1.glitching::after { animation: none; }
   * { transition: none !important; }
@@ -427,7 +476,7 @@ details .old { padding: 18px 0; border-bottom: 1px solid var(--rule); }
   <nav aria-label="Outer Heaven"><a href="https://remnantactual.github.io/CCN/">Server site</a><a href="https://discord.gg/By6V7quSFK">Join the Discord</a></nav>
 </div></header>
 <div class="orders idle" id="orders"></div>
-<nav class="tabs" aria-label="Pages"><div class="wrap"><a href="#" id="tab-board">Notices</a><a href="#projects" id="tab-projects">Projects</a><a href="#songs" id="tab-songs">Song of the Day</a><a href="#lore" id="tab-lore">Lore</a><a href="#nullroute" id="tab-game">Null Route</a></div></nav>
+<nav class="tabs" aria-label="Pages"><div class="wrap"><a href="#" id="tab-board">Notices</a><a href="#war" id="tab-war">War</a><a href="#projects" id="tab-projects">Projects</a><a href="#songs" id="tab-songs">Song of the Day</a><a href="#lore" id="tab-lore">Lore</a><a href="#nullroute" id="tab-game">Null Route</a></div></nav>
 <div id="board">
   <section class="notice" id="notice" hidden></section>
   <main class="wrap" id="feed"><p class="note">Loading…</p></main>
@@ -436,6 +485,7 @@ details .old { padding: 18px 0; border-bottom: 1px solid var(--rule); }
 <main class="wrap" id="song-list" hidden><p class="note">Loading…</p></main>
 <main class="wrap" id="lore-list" hidden><p class="note">Loading…</p></main>
 <main class="wrap" id="game-box" hidden><p class="note">Loading…</p></main>
+<main class="wrap" id="war-box" hidden><p class="note">Loading…</p></main>
 <footer class="wrap">Made by <a href="https://remnantactual.github.io/">Remnant Actual</a></footer>
 <noscript><p class="note wrap">This page needs JavaScript turned on.</p></noscript>
 
@@ -470,14 +520,29 @@ const dueText = (due) => (due.length > 10
   ? `<time datetime="${esc(due)}">${dueAt(due).toLocaleString(undefined, { day: "numeric", month: "long", hour: "numeric", minute: "2-digit" })}</time>`
   : day(`${due}T12:00`));
 
+// The hourly job (scripts/tick.js) saves the posts here, so most visits never touch GitHub's API,
+// which allows only 60 loads an hour. If the file is missing or more than two hours old, the API it is.
+async function savedIssues() {
+  try {
+    const res = await fetch("data/board.json", { cache: "no-cache" });
+    if (!res.ok) return null;
+    const saved = await res.json();
+    return Date.now() - new Date(saved.at) < 2 * 3600000 ? saved.issues : null;
+  } catch { return null; }
+}
 async function load() {
   // The "full" media type returns each post rendered and sanitised by GitHub, plus
   // the original text, whose hidden lines hold the banner colour, look and date.
-  const res = await fetch(`https://api.github.com/repos/${REPO}/issues?state=open&creator=${AUTHOR}&per_page=100`, {
-    headers: { Accept: "application/vnd.github.full+json" }
-  });
-  if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
-  const issues = (await res.json()).filter((i) => !i.pull_request && i.user.login === AUTHOR);
+  let issues = await savedIssues();
+  if (!issues) {
+    const res = await fetch(`https://api.github.com/repos/${REPO}/issues?state=open&creator=${AUTHOR}&per_page=100`, {
+      headers: { Accept: "application/vnd.github.full+json" }
+    });
+    if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+    issues = await res.json();
+  }
+  // "War YYYY-MM" issues are the war's log, written by CCN: data, not posts.
+  issues = issues.filter((i) => !i.pull_request && i.user.login === AUTHOR && !/^War \d{4}-\d\d$/.test(i.title));
   const songs = issues.filter((i) => SONGS.test(i.title))
     .flatMap((i) => i.body.match(/^\[.*\]$/gm) ?? [])
     .map((line) => JSON.parse(line))
@@ -629,13 +694,13 @@ function playOnClick(a) {
 
 let shownTab = null;
 function showTab() {
-  const now = location.hash === "#songs" ? "songs" : location.hash === "#nullroute" ? "game" : /^#project(s|-\d+)$/.test(location.hash) ? "projects" : /^#lore(-\d+)?$/.test(location.hash) ? "lore" : "board";
-  for (const [tab, box] of [["board", "board"], ["projects", "project-list"], ["songs", "song-list"], ["lore", "lore-list"], ["game", "game-box"]]) {
+  const now = location.hash === "#songs" ? "songs" : location.hash === "#war" ? "war" : location.hash === "#nullroute" ? "game" : /^#project(s|-\d+)$/.test(location.hash) ? "projects" : /^#lore(-\d+)?$/.test(location.hash) ? "lore" : "board";
+  for (const [tab, box] of [["board", "board"], ["war", "war-box"], ["projects", "project-list"], ["songs", "song-list"], ["lore", "lore-list"], ["game", "game-box"]]) {
     document.getElementById(box).hidden = tab !== now;
     document.getElementById(`tab-${tab}`).setAttribute("aria-current", tab === now ? "page" : "false");
   }
   // Switching tabs glitches the new one in; opening the page doesn't.
-  const box = document.getElementById({ board: "board", projects: "project-list", songs: "song-list", lore: "lore-list", game: "game-box" }[now]);
+  const box = document.getElementById({ board: "board", war: "war-box", projects: "project-list", songs: "song-list", lore: "lore-list", game: "game-box" }[now]);
   // The game is only fetched the first time its tab opens, and it pauses when you leave.
   if (now === "game") {
     if (window.NullRoute) NullRoute.show();
@@ -647,6 +712,7 @@ function showTab() {
       document.head.append(s);
     }
   } else if (window.NullRoute) NullRoute.hide();
+  if (now === "war") showWar();
   // On a phone the tab row slides sideways, so bring the open tab into view.
   const row = document.querySelector(".tabs .wrap"), link = document.getElementById(`tab-${now}`);
   if (row.scrollWidth > row.clientWidth) row.scrollLeft = Math.max(0, link.offsetLeft - row.offsetLeft - (row.clientWidth - link.offsetWidth) / 2);
@@ -656,11 +722,11 @@ function showTab() {
     box.classList.add("glitch-in");
   }
   shownTab = now;
-  document.title = `Outer Heaven · ${{ board: "Announcements", projects: "Projects", songs: "Song of the Day", lore: "Lore", game: "Null Route" }[now]}`;
+  document.title = `Outer Heaven · ${{ board: "Announcements", war: "War", projects: "Projects", songs: "Song of the Day", lore: "Lore", game: "Null Route" }[now]}`;
 }
 addEventListener("hashchange", () => {
   showTab();
-  if (["#projects", "#songs", "#lore", "#nullroute"].includes(location.hash)) scrollTo(0, 0);
+  if (["#projects", "#songs", "#lore", "#nullroute", "#war"].includes(location.hash)) scrollTo(0, 0);
   else openLinked();
 });
 showTab();
@@ -838,6 +904,84 @@ async function refresh() {
     else for (const id of ["feed", "project-list", "song-list", "lore-list"]) document.getElementById(id).innerHTML = `<p class="note">Couldn't load this. Try again in a few minutes.</p>`;
   }
 }
+
+// THE WAR TAB. data/war.json is written by the hourly job (scripts/tick.js, war/sim.js). It never
+// names the enemy: hostile ground just takes the board's front colour.
+var warData = null, warTimer = 0; // var: the tab can open (#war) before this line has run
+async function showWar() {
+  const box = document.getElementById("war-box");
+  try {
+    const res = await fetch("data/war.json", { cache: "no-cache" });
+    if (res.ok) warData = await res.json();
+    else if (!warData) return void (box.innerHTML = '<p class="note">No war is on right now. Stand by.</p>');
+  } catch {
+    if (!warData) return void (box.innerHTML = '<p class="note">Couldn\'t load the war. Try again in a few minutes.</p>');
+  }
+  renderWar();
+  // Timers count down while the tab is open.
+  clearInterval(warTimer);
+  warTimer = setInterval(() => { if (location.hash === "#war" && !document.hidden) renderWar(); else clearInterval(warTimer); }, 30000);
+}
+const warLeft = (iso) => {
+  const m = Math.max(0, Math.round((new Date(iso) - Date.now()) / 60000));
+  return m >= 1440 ? `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h` : `${Math.floor(m / 60)}h ${m % 60}m`;
+};
+const warWhen = (iso) => new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+function renderWar() {
+  const w = warData, box = document.getElementById("war-box");
+  if (!w) return;
+  const at = Object.fromEntries(w.sectors.map((s) => [s.id, s]));
+  const X = Object.fromEntries(w.layers.map((l) => [l.id, l.x]));
+  const camp = Object.fromEntries(w.campaigns.map((c) => [c.sector, c]));
+  const day = Math.max(1, Math.ceil((new Date(w.updated) - new Date(w.war.started)) / 86400000));
+  const state = { won: "War won", lost: "Outer Heaven has fallen", ended: "War over" }[w.war.status] ?? (w.war.paused ? "On hold" : w.hostile ? "Hostile activity" : "All quiet");
+
+  const lanes = w.lanes.map(([a, b]) => {
+    const A = at[a], B = at[b];
+    const cls = A.status === "lost" && B.status === "lost" ? "hostile" : (A.status === "lost") !== (B.status === "lost") ? "front" : "";
+    return `<line class="lane ${cls}" x1="${X[A.layer]}" y1="${A.y + 40}" x2="${X[B.layer]}" y2="${B.y + 40}"/>`;
+  }).join("");
+  const nodes = w.sectors.map((s) => {
+    const x = X[s.layer], y = s.y + 40, r = s.id === w.home ? 30 : 24, c = 2 * Math.PI * (r - 6);
+    return `<g class="${s.status}${s.id === w.home ? " home" : ""}"><title>${esc(s.name)}: ${s.status === "held" ? "secure" : s.status === "lost" ? "hostile" : `${Math.round(s.lib)}% liberated`}</title>
+      <circle class="node" cx="${x}" cy="${y}" r="${r}"/>
+      ${s.status === "contested" ? `<circle class="arc" cx="${x}" cy="${y}" r="${r - 6}" stroke-dasharray="${(c * s.lib) / 100} ${c}"/><text class="pct" x="${x}" y="${y}">${Math.round(s.lib)}</text>` : ""}
+      ${camp[s.id] || s.status === "contested" ? `<circle class="ring" cx="${x}" cy="${y}" r="${r + 7}"/>` : ""}
+      <text class="name" x="${x}" y="${y + r + 22}">${esc(s.name)}</text></g>`;
+  }).join("");
+  const layerNames = w.layers.filter((l) => l.id !== "home").map((l) => `<text class="layer" x="${l.x}" y="26" text-anchor="middle">${esc(l.name)}</text>`).join("");
+
+  // Defences first, by time left; then contested ground, closest to liberated first.
+  const fights = [
+    ...w.campaigns.slice().sort((a, b) => a.ends.localeCompare(b.ends)).map((c) => `<li><div class="row">Defend ${esc(at[c.sector].name)}<small class="hot">${warLeft(c.ends)} left</small></div><div class="war-bar"><i style="width:${Math.min(100, (c.got / c.need) * 100)}%"></i></div></li>`),
+    ...w.sectors.filter((s) => s.status === "contested" && !camp[s.id]).sort((a, b) => b.lib - a.lib).map((s) => `<li><div class="row">Liberate ${esc(s.name)}<small>${Math.round(s.lib)}%</small></div><div class="war-bar"><i style="width:${s.lib}%"></i></div></li>`)
+  ];
+  const feed = w.feed.slice(0, 20).map((f) => `<li class="${f.kind}"><time datetime="${esc(f.at)}">${warWhen(f.at)}</time><span>${esc(f.text)}</span></li>`);
+
+  // Sectors held, contested and lost, hour by hour.
+  const hist = w.history.length > 1 ? (() => {
+    const n = w.sectors.length, pts = w.history, t0 = pts[0][0], t1 = pts[pts.length - 1][0] || t0 + 1;
+    const px = (t) => ((t - t0) / (t1 - t0 || 1)) * 1000, py = (v) => 90 - (v / n) * 86;
+    const area = (f, g) => `M${pts.map((p) => `${px(p[0])},${py(f(p))}`).join("L")}L${pts.slice().reverse().map((p) => `${px(p[0])},${py(g(p))}`).join("L")}Z`;
+    return `<svg viewBox="0 0 1000 90" preserveAspectRatio="none" aria-label="Sectors held over time">
+      <path d="${area((p) => p[1] + p[2] + p[3], (p) => p[1] + p[2])}" fill="var(--enemy)" opacity="0.55"/>
+      <path d="${area((p) => p[1] + p[2], (p) => p[1])}" fill="var(--rule-hi)"/>
+      <path d="${area((p) => p[1], () => 0)}" fill="var(--ours)" opacity="0.75"/></svg>`;
+  })() : "";
+  const held = w.sectors.filter((s) => s.status === "held").length;
+
+  box.innerHTML = `<div class="war-top"><span><b>${state === "Hostile activity" ? `<span class="hot">// ${state}</span>` : `// ${state}`}</b></span>
+      <span>${w.preview ? '<span class="preview">Simulated preview</span> · ' : ""}Day ${day}${w.war.ends && w.war.status === "active" ? ` · ends in ${warLeft(w.war.ends)}` : ""}</span></div>
+    <div class="hud"><div class="war-map"><svg viewBox="0 0 1000 620" role="img" aria-label="War map: ${held} of ${w.sectors.length} sectors secure">${layerNames}${lanes}${nodes}</svg></div></div>
+    <p class="war-swipe">Swipe the map sideways to see it all →</p>
+    <div class="war-cols">
+      <section><p class="label">Campaigns <small>${fights.length}</small></p><ul class="war-list">${fights.join("") || '<li class="note">Nothing is being fought over right now.</li>'}</ul></section>
+      <section><p class="label">Dispatches</p><ul class="war-list war-feed">${feed.join("")}</ul></section>
+    </div>
+    <div class="war-stats"><div><b>${held}/${w.sectors.length}</b>Sectors secure</div><div><b>${w.totals.order}</b>Orders done</div><div><b>${w.totals.checkin}</b>Check-ins</div><div><b>${w.totals.token}</b>Tokens deployed</div></div>
+    ${hist ? `<div class="war-history"><p class="label">The front, over time</p>${hist}</div>` : ""}`;
+}
+
 renderOrders([]); // so the bar is there from the start
 refresh().then(openLinked);
 

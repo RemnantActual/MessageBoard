@@ -1,0 +1,33 @@
+# Every hour, and whenever a post changes: save the board's posts and move the war on.
+# See scripts/tick.js. Needs Settings -> Actions -> General -> Workflow permissions: Read and write.
+name: Tick
+on:
+  schedule:
+    - cron: "17 * * * *"
+  issues:
+    types: [opened, edited, closed, reopened, deleted]
+  workflow_dispatch:
+permissions:
+  contents: write
+  issues: read
+concurrency:
+  group: tick
+  cancel-in-progress: false
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node scripts/tick.js
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Save if anything changed
+        run: |
+          git add data
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name="Outer Heaven" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Tick"
+          git pull --rebase
+          git push

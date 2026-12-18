@@ -1,0 +1,40 @@
+// Makes a sample war for previewing the War tab: two weeks of made-up activity against the bots.
+// node scripts/preview-war.js [out]  (default data/war.json). Not used by the live site.
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const { startWar, advance, view, status } = require("../war/sim");
+const config = JSON.parse(fs.readFileSync(path.join(__dirname, "../war/config.json"), "utf8"));
+const out = process.argv[2] || path.join(__dirname, "../data/war.json");
+
+let seed = 7;
+const rand = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+const H = 3600000;
+const t0 = Date.UTC(2026, 11, 5, 18);
+const now = t0 + 13 * 24 * H + 5 * H;
+const log = [["start", new Date(t0).toISOString(), { ends: new Date(t0 + 28 * 24 * H).toISOString(), until: "date" }]];
+const state = startWar(config, t0, log[0][2]);
+
+// Activity: check-ins most days, a few order completions on the order's target, token deployments.
+const targets = ["hallway-of-lights", "lusitania-wreck", "hurtbreak-wonderland", "genesis-tower"];
+for (let h = t0 + H; h <= now; h += H) {
+  const day = Math.floor((h - t0) / (24 * H));
+  const hour = new Date(h).getUTCHours();
+  const evening = hour >= 0 && hour <= 5; // US evenings, in UTC
+  const iso = new Date(h + Math.floor(rand() * 50) * 60000).toISOString();
+  if (rand() < (evening ? 0.5 : 0.12)) log.push(["e", iso, null, "checkin", 1]);
+  if (rand() < (evening ? 0.35 : 0.05)) log.push(["e", iso, targets[Math.min(3, Math.floor(day / 4))], "order", 1]);
+  if (rand() < (evening ? 0.15 : 0.02)) log.push(["e", iso, Object.keys(state.sectors)[Math.floor(rand() * 16)], "token", 1 + Math.floor(rand() * 5)]);
+  if (day === 6 && hour === 20 && !log.some((l) => l[0] === "dispatch")) log.push(["dispatch", iso, "Council: double check-in effort this weekend."]);
+}
+log.sort((a, b) => a[1].localeCompare(b[1]));
+
+// Hour by hour, as the hourly job would.
+for (let h = t0 + H; h <= now; h += H) advance(state, log, h, "automatons", config);
+const v = view(state, config, { preview: true });
+fs.mkdirSync(path.dirname(out), { recursive: true });
+fs.writeFileSync(out, JSON.stringify(v));
+const c = (k) => v.sectors.filter((s) => s.status === k).length;
+console.log(`held ${c("held")} contested ${c("contested")} lost ${c("lost")} campaigns ${v.campaigns.length} status ${v.war.status} feed ${v.feed.length} bytes ${fs.statSync(out).size}`);
+console.log(v.sectors.map((s) => `${s.name}: ${s.status} ${s.lib}`).join("\n"));
+console.log(v.feed.slice(0, 12).map((f) => `${f.at.slice(5, 16)} ${f.kind}: ${f.text}`).join("\n"));
