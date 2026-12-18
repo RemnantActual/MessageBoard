@@ -484,7 +484,7 @@ details .old { padding: 18px 0; border-bottom: 1px solid var(--rule); }
 .war-feed .loss, .war-feed .alert { color: color-mix(in srgb, var(--enemy) 70%, #fff); }
 .war-feed .win { color: var(--ours); }
 .war-feed .admin { color: var(--text); font-style: italic; }
-.war-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; margin-top: 28px; border: 1px solid var(--rule-hi); background: var(--rule-hi); }
+.war-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1px; margin-top: 28px; border: 1px solid var(--rule-hi); background: var(--rule-hi); }
 .war-stats div { padding: 12px 14px; background: #000; font: 12px/1.3 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
 .war-stats b { display: block; margin-bottom: 4px; font: 700 24px/1 var(--display); color: var(--text); letter-spacing: 0; }
 @media (max-width: 520px) { .war-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -1016,7 +1016,13 @@ function renderWar() {
       <circle class="edge" cx="${f1(x)}" cy="${f1(y)}" r="${OR}"/>
       ${s.status === "contested" ? `<circle class="arc" cx="${f1(x)}" cy="${f1(y)}" r="${OR + 8}" stroke-dasharray="${f1((c * s.lib) / 100)} ${f1(c)}" transform="rotate(-90 ${f1(x)} ${f1(y)})"/><text class="pct" x="${f1(x)}" y="${f1(y)}">${Math.round(s.lib)}</text>` : ""}
       ${camp[s.id] ? `<circle class="pulse" cx="${f1(x)}" cy="${f1(y)}" r="${OR + 16}"/>` : ""}${lock}
-      <text class="name" x="${f1(x)}" y="${f1(y + OR + 30)}">${esc(s.name)}</text></g>`;
+</g>`;
+  }).join("");
+  // Names go on top of every planet, so a neighbour never covers one.
+  const labels = w.sectors.filter((s) => s.id !== w.home).map((s) => {
+    const { x, y } = pos(s.id);
+    const cls = [s.status, camp[s.id] ? "camp" : "", warSel === s.id ? "sel" : ""].join(" ");
+    return `<g class="${cls}"><text class="name" x="${f1(Math.min(Math.max(x, s.name.length * 9.5 + 6), 994 - s.name.length * 9.5))}" y="${f1(y + OR + 30)}">${esc(s.name)}</text></g>`;
   }).join("");
   const defs = `<defs>
       <radialGradient id="war-held" cx="35%" cy="30%" r="75%"><stop offset="0" style="stop-color:color-mix(in srgb, var(--ours) 60%, #fff)"/><stop offset="0.45" style="stop-color:color-mix(in srgb, var(--ours) 55%, #000)"/><stop offset="1" stop-color="#020805"/></radialGradient>
@@ -1029,7 +1035,8 @@ function renderWar() {
   // The side panel: the major order, who holds what, and the sector picked on the map.
   const held = w.sectors.filter((s) => s.status === "held").length;
   const n = (k) => w.sectors.filter((s) => s.status === k).length;
-  const trend = (t) => (t > 0.5 ? `<span class="trend up">▲ ${t.toFixed(1)}/day</span>` : t < -0.5 ? `<span class="trend down">▼ ${Math.abs(t).toFixed(1)}/day</span>` : "");
+  const per = !w.timing || w.timing.trendHours === 24 ? "day" : `${w.timing.trendHours}h`;
+  const trend = (t) => (t > 0.5 ? `<span class="trend up">▲ ${t.toFixed(1)}/${per}</span>` : t < -0.5 ? `<span class="trend down">▼ ${Math.abs(t).toFixed(1)}/${per}</span>` : "");
   const o = w.order;
   const orderCard = o ? `<div class="war-card order"><p class="k">Major order${o.title ? ` · <b>${esc(o.title)}</b>` : ""}${o.due ? ` · <span class="hot">${warLeft(o.due)} left</span>` : ""}</p>
       <h3>${o.sector && at[o.sector] ? `Target: ${esc(at[o.sector].name)}` : "Standing orders"}</h3>
@@ -1038,7 +1045,7 @@ function renderWar() {
   const controlCard = `<div class="war-card"><p class="k">We hold <b>${pct(w.control ?? (held / w.sectors.length) * 100)}</b> of the Verse · enemy strength <b class="${w.strength > 100 ? "hot" : ""}">${w.strength}%</b></p>
       <div class="war-control" aria-hidden="true"><i style="flex:${n("held")}"></i><u style="flex:${n("contested")}"></u><s style="flex:${n("lost")}"></s></div>
       <p class="k"><b>${n("held")}</b> secure · <b>${n("contested")}</b> contested · <b>${n("lost")}</b> hostile</p>
-      <p class="k">Enemy strength climbs every day and drops with every sector we liberate.</p></div>`;
+      <p class="k">Enemy strength climbs over time and drops with every sector we liberate.</p></div>`;
   const pick = (warSel && at[warSel]) || (o?.sector && at[o.sector]) || w.sectors.find((s) => s.status === "contested") || homeS;
   const help = (s) => {
     if (s.id === w.home) return camp[s.id] ? "Home is under attack. Everything counts toward its defence." : "Home. If it falls, the war is lost.";
@@ -1075,16 +1082,16 @@ function renderWar() {
   })() : "";
 
   box.innerHTML = `<div class="war-top"><span><b>${state === "Hostile activity" ? `<span class="hot">// ${state}</span>` : `// ${state}`}</b></span>
-      <span>${w.preview ? '<span class="preview">Simulated preview</span> · ' : ""}Day ${day}${w.war.ends && w.war.status === "active" ? ` · ends in ${warLeft(w.war.ends)}` : ""}</span></div>
+      <span>${w.preview ? '<span class="preview">Simulated preview</span> · ' : ""}${w.timing ? `${esc(w.timing.preset)} · ` : ""}Day ${day}${w.war.ends && w.war.status === "active" ? ` · ends in ${warLeft(w.war.ends)}` : ""}</span></div>
     <div class="war-main">
-      <div class="hud"><div class="war-map"><svg viewBox="0 0 1000 1000" role="img" aria-label="War map: ${held} of ${w.sectors.length} sectors secure. Tap a sector for details.">${defs}${stars}${orbits}${sweep}${lanes}${earth}${orbs}</svg></div></div>
+      <div class="hud"><div class="war-map"><svg viewBox="0 0 1000 1000" role="img" aria-label="War map: ${held} of ${w.sectors.length} sectors secure. Tap a sector for details.">${defs}${stars}${orbits}${sweep}${lanes}${earth}${orbs}${labels}</svg></div></div>
       <div class="war-side">${orderCard}${controlCard}${sectorCard}</div>
     </div>
     <div class="war-cols">
       <section><p class="label">Campaigns <small>${fights.length}</small></p><ul class="war-list">${fights.join("") || '<li class="note">Nothing is being fought over right now.</li>'}</ul></section>
       <section><p class="label">Dispatches</p><ul class="war-list war-feed">${feed.join("")}</ul></section>
     </div>
-    <div class="war-stats"><div><b>${held}/${w.sectors.length}</b>Sectors secure</div><div><b>${w.totals.order}</b>Orders done</div><div><b>${w.totals.checkin}</b>Check-ins</div><div><b>${w.totals.token}</b>Tokens deployed</div></div>
+    <div class="war-stats"><div><b>${held}/${w.sectors.length}</b>Sectors secure</div><div><b>${w.totals.order}</b>Orders done</div><div><b>${w.totals.checkin}</b>Check-ins</div><div><b>${w.totals.token}</b>Tokens deployed</div><div><b>${w.totals.chat ?? 0}</b>Messages</div></div>
     ${hist ? `<div class="war-history"><p class="label">The front, over time</p>${hist}</div>` : ""}`;
 
   // Tap or press Enter on a sector to read about it.

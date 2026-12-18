@@ -6,13 +6,16 @@ const path = require("path");
 const { startWar, advance, view, status } = require("../war/sim");
 const config = JSON.parse(fs.readFileSync(path.join(__dirname, "../war/config.json"), "utf8"));
 const out = process.argv[2] || path.join(__dirname, "../data/war.json");
+const preset = process.argv[3] || "standard";
 
 let seed = 7;
 const rand = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
 const H = 3600000;
 const t0 = Date.UTC(2026, 11, 5, 18);
-const now = t0 + 13 * 24 * H + 5 * H;
-const log = [["start", new Date(t0).toISOString(), { ends: new Date(t0 + 28 * 24 * H).toISOString(), until: "date" }]];
+// Two thirds of the way in (at most 13 days), so the war is still on.
+const days = config.presets?.[preset]?.days ?? 28;
+const now = t0 + Math.min(13 * 24, Math.round(days * 16)) * H + 5 * H;
+const log = [["start", new Date(t0).toISOString(), { until: "date", preset }]];
 const state = startWar(config, t0, log[0][2]);
 
 // Activity: check-ins most days, a few order completions on the order's target, token deployments.
@@ -25,6 +28,9 @@ for (let h = t0 + H; h <= now; h += H) {
   if (rand() < (evening ? 0.5 : 0.12)) log.push(["e", iso, null, "checkin", 1]);
   if (rand() < (evening ? 0.35 : 0.05)) log.push(["e", iso, targets[Math.min(3, Math.floor(day / 4))], "order", 1]);
   if (rand() < (evening ? 0.15 : 0.02)) log.push(["e", iso, Object.keys(state.sectors)[Math.floor(rand() * 16)], "token", 1 + Math.floor(rand() * 5)]);
+  // Chat: CCN's hourly count of messages, busier in the evening.
+  const chat = Math.floor(rand() * (evening ? 40 : 8));
+  if (chat) log.push(["e", new Date(h).toISOString(), null, "chat", chat]);
   if (day === 6 && hour === 20 && !log.some((l) => l[0] === "dispatch")) log.push(["dispatch", iso, "Council: double check-in effort this weekend."]);
 }
 log.sort((a, b) => a[1].localeCompare(b[1]));

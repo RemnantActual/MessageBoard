@@ -7,6 +7,10 @@
 //   ["e", time, sector | null, source, amount]   effort: source is order, checkin, token or admin
 //   ["set", time, sector, liberation]            an admin puts a sector at a percentage (0 lost, 100 held)
 //   ["dispatch", time, text]                     an admin's own line in the feed
+//   ["tune", time, { preset?, days?, defendHours?, trendHours?, strengthPerDay?, pace? }]
+//                                                an admin changes the war's timings mid-war
+// "start" also takes preset and the same timing keys. Chat effort is ["e", time, null, "chat", messages],
+// one line an hour from CCN; each line counts up to balance.effort.chatCap messages.
 //
 // How the war works:
 // - Every sector is held (100), lost (0) or contested (in between). Effort raises liberation.
@@ -38,13 +42,41 @@ function rng(seed) {
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 const hourOf = (t) => Math.floor(new Date(t).getTime() / HOUR) * HOUR;
+// Timings come from a preset (config.presets), with any of its numbers overridden per war.
+const TIMING = ["days", "defendHours", "trendHours", "strengthPerDay", "pace"];
+const LIMITS = { days: [1, 365], defendHours: [1, 168], trendHours: [1, 168], strengthPerDay: [0, 1], pace: [0.1, 10] };
+function cleanTiming(t = {}) {
+  const out = {};
+  for (const k of TIMING) if (t[k] != null && Number.isFinite(Number(t[k]))) out[k] = clamp(Number(t[k]), ...LIMITS[k]);
+  return out;
+}
+function timing(config, war) {
+  const id = config.presets?.[war?.preset] ? war.preset : config.defaultPreset;
+  return { preset: id, name: config.presets?.[id]?.name ?? id, ...config.presets?.[id], ...war?.tune };
+}
+// The balance for this war: hourly enemy rates scale with pace.
+function rules(config, war) {
+  const T = timing(config, war), B = JSON.parse(JSON.stringify(config.balance));
+  B.campaign.hours = T.defendHours ?? B.campaign.hours;
+  B.strength.perDay = T.strengthPerDay ?? B.strength.perDay;
+  const pace = T.pace ?? 1;
+  for (const f of Object.values(B.factions)) { f.regen *= pace; f.spread *= pace; f.strike *= pace; }
+  B.cutOff *= pace;
+  B.trendHours = T.trendHours ?? 24;
+  return B;
+}
 const status = (lib) => (lib >= 100 ? "held" : lib <= 0 ? "lost" : "contested");
 
 function startWar(config, at, opts = {}) {
   const sectors = {};
+  const preset = config.presets?.[opts.preset] ? opts.preset : config.defaultPreset;
+  const tune = cleanTiming(opts);
+  const days = tune.days ?? config.presets?.[preset]?.days;
+  // No end date given: a war "until date" runs for the preset's (or the admin's) number of days.
+  const ends = opts.ends ?? ((opts.until ?? "decided") === "date" && days ? new Date(at + days * 24 * HOUR).toISOString() : null);
   for (const s of config.sectors) sectors[s.id] = { lib: s.start === "held" ? 100 : s.start === "lost" ? 0 : s.start };
   return {
-    war: { id: `war-${new Date(at).toISOString().slice(0, 13)}`, started: new Date(at).toISOString(), ends: opts.ends ?? null, until: opts.until ?? "decided", status: "active", paused: false },
+    war: { id: `war-${new Date(at).toISOString().slice(0, 13)}`, started: new Date(at).toISOString(), ends, until: opts.until ?? "decided", status: "active", paused: false, preset, tune },
     clock: hourOf(at),
     hostile: false,
     strength: config.balance.strength.start,
@@ -53,7 +85,7 @@ function startWar(config, at, opts = {}) {
     feed: [{ at: new Date(at).toISOString(), kind: "war", text: "A new war has begun. Hold the line." }],
     history: [],
     past: [],
-    totals: { effort: 0, order: 0, checkin: 0, token: 0 },
+    totals: { effort: 0, order: 0, checkin: 0, token: 0, chat: 0 },
     seen: 0
   };
 }
@@ -84,7 +116,7 @@ function world(state, config) {
 
 // Runs every hour from the state's clock up to `now`, applying the log's new lines in their hour.
 function advance(state, log, now, front, config) {
-  const B = config.balance;
+  let B = rules(config, state.war);
   const say = (at, kind, text, sector) => state.feed.unshift({ at: new Date(at).toISOString(), kind, text, ...(sector && { sector }) });
   const lines = log.slice(state.seen ?? 0);
   const end = hourOf(now);
@@ -105,6 +137,11 @@ function advance(state, log, now, front, config) {
       else if (kind === "resume" && state.war.paused) { state.war.paused = false; say(at, "war", "The war resumes."); }
       else if (kind === "end") { state.war.status = "ended"; say(at, "war", "The war has been called."); }
       else if (kind === "dispatch") say(at, "admin", String(l[2]).slice(0, 200));
+      else if (kind === "tune" && l[2] && typeof l[2] === "object") {
+        if (config.presets?.[l[2].preset]) { state.war.preset = l[2].preset; state.war.tune = {}; }
+        state.war.tune = { ...state.war.tune, ...cleanTiming(l[2]) };
+        B = rules(config, state.war);
+      }
       else if (kind === "set" && state.sectors[l[2]]) {
         const was = W.st(l[2]);
         state.sectors[l[2]].lib = clamp(Number(l[3]));
@@ -112,8 +149,9 @@ function advance(state, log, now, front, config) {
         if (was !== is) say(at, is === "held" ? "win" : is === "lost" ? "loss" : "fight", `${W.name(l[2])} is ${is === "held" ? "secure" : is === "lost" ? "in hostile hands" : "contested"}.`, l[2]);
       } else if (kind === "e") {
         const [, , sector, source, amount] = l;
-        const pts = Number(amount) || 0;
+        const pts = source === "chat" ? Math.min(Number(amount) || 0, B.effort.chatCap ?? Infinity) : Number(amount) || 0;
         state.totals.effort += pts;
+        state.totals[source] ??= 0;
         if (source in state.totals) state.totals[source] += source === "order" || source === "checkin" ? 1 : pts;
         const bonus = 1 + W.perk(source) + W.perk("all");
         applyEffort(state, config, W, sector, source, pts * (B.effort[source] ?? 1) * bonus, foe, say, at);
@@ -186,7 +224,7 @@ function advance(state, log, now, front, config) {
     const count = (k) => all.filter((id) => W.st(id) === k).length;
     state.history.push([h, count("held"), count("contested"), count("lost")]);
     state.past.push([h, all.map((id) => Math.round(state.sectors[id].lib * 10) / 10)]);
-    state.past = state.past.slice(-25);
+    state.past = state.past.slice(-(B.trendHours + 1));
     state.clock = h;
   }
   // Only lines that were applied count as seen; later ones wait for their hour.
@@ -245,13 +283,16 @@ function applyEffort(state, config, W, sector, source, pts, foe, say, at) {
 function view(state, config, extra = {}) {
   const W = world(state, config);
   const ids = config.sectors.map((s) => s.id);
-  const dayAgo = state.past?.[0]?.[1];
+  const T = timing(config, state.war), B = rules(config, state.war);
+  const past = state.past ?? [];
+  const dayAgo = past[Math.max(0, past.length - 1 - B.trendHours)]?.[1];
   const order = Object.keys(state.sectors);
   return {
     ...extra,
     war: state.war,
     updated: new Date(state.clock).toISOString(),
     strength: Math.round(state.strength * 100),
+    timing: { preset: T.name, defendHours: B.campaign.hours, trendHours: B.trendHours, pace: T.pace ?? 1 },
     layers: config.layers,
     home: config.home,
     origin: config.origin,
