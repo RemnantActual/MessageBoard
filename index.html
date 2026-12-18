@@ -454,7 +454,7 @@ const LORE = /^\s*lore\s*:\s*/i; // "Lore: Title" goes on the Lore tab
 // "Project: Title" goes on the Projects tab, "Order: Title" in the scrolling bar.
 // Hidden lines in the post set its status and, if it has one, its deadline.
 const JOB = /^\s*(project|order)\s*:\s*/i;
-// "Front: Terminids" (or Automatons, Illuminate) sets the whole board to that enemy faction while it's open.
+// "Front: Terminids" (or Automatons, Illuminate) gives the whole board that faction's colours while it's open.
 // An active order with <!-- front: NAME --> does the same while it lasts, and wins over a Front post.
 // ?front=NAME in the address previews one (?front=none turns it off) without changing anything for anyone else.
 const FRONT = /^\s*front\s*(?::|$)\s*/i;
@@ -777,24 +777,16 @@ function fillBar() {
 let barWidth = innerWidth;
 addEventListener("resize", () => { if (innerWidth !== barWidth) { barWidth = innerWidth; fillBar(); } });
 
-// The faction the board is set to, if any. front.js, with the enemies, only loads while there is one.
-let standingFronts = [], shownFront;
+// The faction the board is set to, if any. It recolours the page.
+let standingFronts = [];
 function pickFront(orders) {
   const asked = new URLSearchParams(location.search).get("front")?.toLowerCase();
   if (asked) return FACTIONS.includes(asked) ? asked : null;
   return orders.find((p) => p.front)?.front ?? standingFronts[0] ?? null;
 }
 function applyFront(f) {
-  if (f === shownFront) return;
-  shownFront = f;
   if (f) document.documentElement.dataset.front = f;
   else delete document.documentElement.dataset.front;
-  if (window.Front) return Front.set(f);
-  if (!f || document.getElementById("front-script")) return;
-  const s = Object.assign(document.createElement("script"), { id: "front-script", src: "front.js?v=1" });
-  s.onload = () => Front.set(shownFront);
-  s.onerror = () => s.remove();
-  document.head.append(s);
 }
 
 // Oldest first, so it reads in the order it was written.
