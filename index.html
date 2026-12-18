@@ -197,6 +197,12 @@ a.song[aria-expanded="true"] b::after { content: " // playing"; font: 11px/1 var
 .songs .caption { margin: 6px 0 2px 66px; font-size: 15px; line-height: 1.5; }
 @media (max-width: 520px) { .tabs .wrap { gap: 16px; } .tabs a { font-size: 15px; } .today { grid-template-columns: 112px minmax(0, 1fr); gap: 16px; } }
 @media (max-width: 370px) { .tabs .wrap { gap: 12px; } .tabs a { font-size: 14px; } }
+/* Five tabs don't fit across a phone, so on narrow screens the row slides sideways. */
+@media (max-width: 760px) {
+  .tabs .wrap { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .tabs .wrap::-webkit-scrollbar { display: none; }
+  .tabs a { margin-bottom: 0; }
+}
 
 /* The latest notice reads like a terminal readout: a header row with "// NOTICE" and the date,
    a bold headline, then the message in plain text. The notice's colour runs down its left edge. */
@@ -333,7 +339,7 @@ details .old { padding: 18px 0; border-bottom: 1px solid var(--rule); }
   <nav aria-label="Outer Heaven"><a href="https://remnantactual.github.io/CCN/">Server site</a><a href="https://discord.gg/By6V7quSFK">Join the Discord</a></nav>
 </div></header>
 <div class="orders idle" id="orders"></div>
-<nav class="tabs" aria-label="Pages"><div class="wrap"><a href="#" id="tab-board">Notices</a><a href="#projects" id="tab-projects">Projects</a><a href="#songs" id="tab-songs">Song of the Day</a><a href="#lore" id="tab-lore">Lore</a></div></nav>
+<nav class="tabs" aria-label="Pages"><div class="wrap"><a href="#" id="tab-board">Notices</a><a href="#projects" id="tab-projects">Projects</a><a href="#songs" id="tab-songs">Song of the Day</a><a href="#lore" id="tab-lore">Lore</a><a href="#nullroute" id="tab-game">Null Route</a></div></nav>
 <div id="board">
   <section class="notice" id="notice" hidden></section>
   <main class="wrap" id="feed"><p class="note">Loading…</p></main>
@@ -341,6 +347,7 @@ details .old { padding: 18px 0; border-bottom: 1px solid var(--rule); }
 <main class="wrap" id="project-list" hidden><p class="note">Loading…</p></main>
 <main class="wrap" id="song-list" hidden><p class="note">Loading…</p></main>
 <main class="wrap" id="lore-list" hidden><p class="note">Loading…</p></main>
+<main class="wrap" id="game-box" hidden><p class="note">Loading…</p></main>
 <footer class="wrap">Made by <a href="https://remnantactual.github.io/">Remnant Actual</a></footer>
 <noscript><p class="note wrap">This page needs JavaScript turned on.</p></noscript>
 
@@ -528,24 +535,38 @@ function playOnClick(a) {
 
 let shownTab = null;
 function showTab() {
-  const now = location.hash === "#songs" ? "songs" : /^#project(s|-\d+)$/.test(location.hash) ? "projects" : /^#lore(-\d+)?$/.test(location.hash) ? "lore" : "board";
-  for (const [tab, box] of [["board", "board"], ["projects", "project-list"], ["songs", "song-list"], ["lore", "lore-list"]]) {
+  const now = location.hash === "#songs" ? "songs" : location.hash === "#nullroute" ? "game" : /^#project(s|-\d+)$/.test(location.hash) ? "projects" : /^#lore(-\d+)?$/.test(location.hash) ? "lore" : "board";
+  for (const [tab, box] of [["board", "board"], ["projects", "project-list"], ["songs", "song-list"], ["lore", "lore-list"], ["game", "game-box"]]) {
     document.getElementById(box).hidden = tab !== now;
     document.getElementById(`tab-${tab}`).setAttribute("aria-current", tab === now ? "page" : "false");
   }
   // Switching tabs glitches the new one in; opening the page doesn't.
-  const box = document.getElementById({ board: "board", projects: "project-list", songs: "song-list", lore: "lore-list" }[now]);
+  const box = document.getElementById({ board: "board", projects: "project-list", songs: "song-list", lore: "lore-list", game: "game-box" }[now]);
+  // The game is only fetched the first time its tab opens, and it pauses when you leave.
+  if (now === "game") {
+    if (window.NullRoute) NullRoute.show();
+    else if (!document.getElementById("nr-script")) {
+      const s = document.createElement("script");
+      s.id = "nr-script"; s.src = "nullroute.js?v=1";
+      s.onload = () => { if (shownTab === "game") NullRoute.show(); };
+      s.onerror = () => { s.remove(); box.innerHTML = '<p class="note">The game didn\'t load. Check your connection and open the tab again.</p>'; };
+      document.head.append(s);
+    }
+  } else if (window.NullRoute) NullRoute.hide();
+  // On a phone the tab row slides sideways, so bring the open tab into view.
+  const row = document.querySelector(".tabs .wrap"), link = document.getElementById(`tab-${now}`);
+  if (row.scrollWidth > row.clientWidth) row.scrollLeft = Math.max(0, link.offsetLeft - row.offsetLeft - (row.clientWidth - link.offsetWidth) / 2);
   if (shownTab && shownTab !== now && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
     box.classList.remove("glitch-in");
     void box.offsetWidth;
     box.classList.add("glitch-in");
   }
   shownTab = now;
-  document.title = `Outer Heaven · ${{ board: "Announcements", projects: "Projects", songs: "Song of the Day", lore: "Lore" }[now]}`;
+  document.title = `Outer Heaven · ${{ board: "Announcements", projects: "Projects", songs: "Song of the Day", lore: "Lore", game: "Null Route" }[now]}`;
 }
 addEventListener("hashchange", () => {
   showTab();
-  if (["#projects", "#songs", "#lore"].includes(location.hash)) scrollTo(0, 0);
+  if (["#projects", "#songs", "#lore", "#nullroute"].includes(location.hash)) scrollTo(0, 0);
   else openLinked();
 });
 showTab();
