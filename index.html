@@ -422,25 +422,54 @@ details .old { padding: 18px 0; border-bottom: 1px solid var(--rule); }
 .war-top b { font: 700 22px/1.2 var(--display); letter-spacing: 0.02em; color: var(--text); }
 .war-top .hot { color: var(--enemy); }
 .war-top .preview { padding: 2px 8px; border: 1px dashed var(--muted); }
-.war-map { position: relative; border: 1px solid var(--rule-hi); background: var(--panel); overflow-x: auto; overscroll-behavior-x: contain; }
-.war-map svg { display: block; width: 100%; min-width: 680px; height: auto; font-family: var(--mono); }
-.war-map .layer { font-size: 15px; letter-spacing: 0.14em; fill: var(--muted); text-transform: uppercase; }
-.war-map .lane { stroke: var(--rule-hi); stroke-width: 2; }
-.war-map .lane.front { stroke: var(--enemy); stroke-dasharray: 6 6; opacity: 0.8; }
-.war-map .lane.hostile { stroke: var(--enemy); opacity: 0.35; }
-.war-map .node { fill: #050806; stroke-width: 3; }
-.war-map .held .node { stroke: var(--ours); }
-.war-map .lost .node { stroke: var(--enemy); fill: color-mix(in srgb, var(--enemy) 28%, #000); }
-.war-map .contested .node { stroke: var(--rule-hi); }
-.war-map .arc { fill: none; stroke: var(--ours); stroke-width: 5; transform-box: fill-box; transform-origin: center; transform: rotate(-90deg); }
-.war-map .pct { font-size: 15px; fill: var(--text); text-anchor: middle; dominant-baseline: central; }
-.war-map .name { font-size: 17px; fill: var(--text); text-anchor: middle; paint-order: stroke; stroke: #000; stroke-width: 6px; stroke-linejoin: round; }
+.war-main { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+@media (max-width: 820px) { .war-main { grid-template-columns: minmax(0, 1fr); } }
+.war-map { position: relative; border: 1px solid var(--rule-hi); background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--panel) 70%, #000), #000 72%); }
+.war-map svg { display: block; width: 100%; height: auto; font-family: var(--mono); user-select: none; -webkit-tap-highlight-color: transparent; }
+.war-map .star { fill: #cfe; }
+.war-map .orbit { fill: none; stroke: var(--rule); stroke-width: 1.5; stroke-dasharray: 2 7; }
+.war-map .ring-name { font-size: 18px; letter-spacing: 0.16em; fill: var(--muted); text-transform: uppercase; }
+.war-map .lane { fill: none; stroke: color-mix(in srgb, var(--ours) 45%, transparent); stroke-width: 2.5; }
+.war-map .lane.front { stroke: var(--enemy); stroke-dasharray: 7 7; opacity: 0.85; }
+.war-map .lane.hostile { stroke: var(--enemy); opacity: 0.3; }
+.war-map .lane.supply { opacity: 0.9; stroke-dasharray: 3 9; stroke-linecap: round; stroke-width: 4; animation: war-flow 1.2s linear infinite; }
+@keyframes war-flow { to { stroke-dashoffset: -24; } }
+.war-map .atmo { fill: none; stroke: var(--enemy); stroke-width: 10; opacity: 0.18; filter: blur(6px); }
+.war-map .sweep { transform-origin: 500px 500px; animation: war-sweep 8s linear infinite; pointer-events: none; }
+@keyframes war-sweep { to { transform: rotate(360deg); } }
+.war-map .orb { cursor: pointer; }
+.war-map .orb .hit { fill: transparent; }
+.war-map .orb .edge { fill: none; stroke-width: 3; }
+.war-map .held .edge { stroke: var(--ours); }
+.war-map .lost .edge { stroke: var(--enemy); }
+.war-map .contested .edge { stroke: var(--rule-hi); }
+.war-map .lost.cut .edge { stroke-dasharray: 5 5; }
+.war-map .arc { fill: none; stroke: var(--ours); stroke-width: 6; stroke-linecap: round; }
+.war-map .pct { font: 700 21px var(--display); fill: #fff; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: #000; stroke-width: 4px; }
+.war-map .name { font-size: 22px; fill: var(--text); text-anchor: middle; paint-order: stroke; stroke: #000; stroke-width: 6px; stroke-linejoin: round; pointer-events: none; }
 .war-map .lost .name { fill: var(--muted); }
-.war-map .ring { fill: none; stroke: var(--enemy); stroke-width: 2; stroke-dasharray: 5 5; animation: war-pulse 1.6s ease-in-out infinite; }
-.war-map .home .node { stroke-width: 4; }
+.war-map .pulse { fill: none; stroke: var(--enemy); stroke-width: 2.5; stroke-dasharray: 5 5; animation: war-pulse 1.6s ease-in-out infinite; }
+.war-map .sel .edge { stroke: #fff; stroke-width: 4; }
+.war-map .sel .name { fill: #fff; }
+.war-map .lock { fill: #000; stroke: var(--enemy); stroke-width: 2; }
+.war-map .home-name { font: 700 19px var(--display); letter-spacing: 0.08em; fill: #fff; text-anchor: middle; paint-order: stroke; stroke: #000; stroke-width: 6px; text-transform: uppercase; pointer-events: none; }
+@media (max-width: 600px) { .war-map .name { display: none; } .war-map .contested .name, .war-map .camp .name, .war-map .sel .name { display: inline; } .war-map .name { font-size: 30px; } }
+.war-side > * + * { margin-top: 20px; }
+.war-card { border: 1px solid var(--rule-hi); background: var(--panel); padding: 14px 16px; }
+.war-card h3 { margin: 0 0 6px; font: 700 20px/1.2 var(--display); }
+.war-card p { margin: 6px 0 0; font-size: 15px; line-height: 1.5; }
+.war-card .k { font: 12px/1.4 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.war-card .k b { color: var(--text); font-weight: 400; }
+.war-card .k .hot { color: var(--enemy); }
+.war-card.order { border-color: var(--hud); }
+.war-card .perk { margin-top: 10px; padding: 8px 10px; border-left: 3px solid var(--rule-hi); background: #000; }
+.war-card .perk.on { border-left-color: var(--ours); }
+.war-card .lore { font-style: italic; color: var(--muted); }
+.war-control { height: 10px; margin-top: 8px; display: flex; border: 1px solid var(--rule-hi); background: var(--rule-hi); }
+.war-control i { background: var(--ours); } .war-control u { background: var(--rule-hi); } .war-control s { background: var(--enemy); }
+.trend { font: 12px var(--mono); }
+.trend.up { color: var(--ours); } .trend.down { color: color-mix(in srgb, var(--enemy) 70%, #fff); }
 @keyframes war-pulse { 50% { opacity: 0.25; } }
-.war-swipe { display: none; margin: 8px 0 0; font: 12px/1.4 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
-@media (max-width: 700px) { .war-swipe { display: block; } }
 .war-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; margin-top: 28px; }
 @media (max-width: 680px) { .war-cols { grid-template-columns: minmax(0, 1fr); } }
 .war-list { list-style: none; margin: 0; padding: 0; }
@@ -461,7 +490,7 @@ details .old { padding: 18px 0; border-bottom: 1px solid var(--rule); }
 @media (max-width: 520px) { .war-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .war-history { margin-top: 28px; }
 .war-history svg { display: block; width: 100%; height: 90px; border: 1px solid var(--rule-hi); background: var(--panel); }
-@media (prefers-reduced-motion: reduce) { .war-map .ring { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .war-map .pulse, .war-map .sweep, .war-map .lane.supply { animation: none; } }
 
 @media (prefers-reduced-motion: reduce) {
   .candle > div:first-child::before, .candle::after, .glitch-in, a.today:hover .art img, a.song:hover .art img, h1.glitching, h1.glitching::before, h1.glitching::after { animation: none; }
@@ -927,59 +956,149 @@ const warLeft = (iso) => {
   return m >= 1440 ? `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h` : `${Math.floor(m / 60)}h ${m % 60}m`;
 };
 const warWhen = (iso) => new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+var warSel = null; // the sector picked on the map
 function renderWar() {
   const w = warData, box = document.getElementById("war-box");
   if (!w) return;
   const at = Object.fromEntries(w.sectors.map((s) => [s.id, s]));
-  const X = Object.fromEntries(w.layers.map((l) => [l.id, l.x]));
   const camp = Object.fromEntries(w.campaigns.map((c) => [c.sector, c]));
   const day = Math.max(1, Math.ceil((new Date(w.updated) - new Date(w.war.started)) / 86400000));
   const state = { won: "War won", lost: "Outer Heaven has fallen", ended: "War over" }[w.war.status] ?? (w.war.paused ? "On hold" : w.hostile ? "Hostile activity" : "All quiet");
+  const pct = (n) => `${Math.round(n)}%`;
 
+  // The map: Outer Heaven (the globe) in the middle, each layer an orbit around it, five sectors to an orbit.
+  const C = 500, R = { record: 190, larry: 300, genesis: 410 }, OR = 32;
+  const slot = {};
+  for (const l of w.layers) w.sectors.filter((s) => s.layer === l.id).forEach((s, i) => (slot[s.id] = i));
+  const pos = (id) => {
+    if (id === w.home) return { x: C, y: C };
+    const a = ((-90 + slot[id] * 72) * Math.PI) / 180, r = R[at[id].layer];
+    return { x: C + r * Math.cos(a), y: C + r * Math.sin(a) };
+  };
+  const f1 = (n) => n.toFixed(1);
+  const front = (id) => w.lanes.some(([a, b]) => (a === id || b === id) && at[a === id ? b : a].status !== "lost");
+
+  let seed = 11;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const stars = Array.from({ length: 80 }, () => `<circle class="star" cx="${f1(rnd() * 1000)}" cy="${f1(rnd() * 1000)}" r="${f1(0.6 + rnd() * 1.4)}" opacity="${f1(0.15 + rnd() * 0.5)}"/>`).join("");
+  const orbits = Object.entries(R).map(([id, r]) => {
+    const a = (234 * Math.PI) / 180, name = w.layers.find((l) => l.id === id)?.name ?? id;
+    return `<circle class="orbit" cx="${C}" cy="${C}" r="${r}"/><text class="ring-name" x="${f1(C + r * Math.cos(a))}" y="${f1(C + r * Math.sin(a))}" text-anchor="middle">${esc(name)}</text>`;
+  }).join("");
   const lanes = w.lanes.map(([a, b]) => {
     const A = at[a], B = at[b];
-    const cls = A.status === "lost" && B.status === "lost" ? "hostile" : (A.status === "lost") !== (B.status === "lost") ? "front" : "";
-    return `<line class="lane ${cls}" x1="${X[A.layer]}" y1="${A.y + 40}" x2="${X[B.layer]}" y2="${B.y + 40}"/>`;
+    const lost = (s) => s.status === "lost";
+    const cls = lost(A) && lost(B) ? `hostile${A.supplied && B.supplied ? " supply" : ""}` : lost(A) !== lost(B) ? "front" : "";
+    if (A.layer === B.layer && A.layer !== "home") {
+      const [p, q] = slot[a] < slot[b] ? [pos(a), pos(b)] : [pos(b), pos(a)], r = R[A.layer];
+      return `<path class="lane ${cls}" d="M${f1(p.x)},${f1(p.y)}A${r},${r} 0 0 1 ${f1(q.x)},${f1(q.y)}"/>`;
+    }
+    const p = pos(a), q = pos(b);
+    return `<path class="lane ${cls}" d="M${f1(p.x)},${f1(p.y)}L${f1(q.x)},${f1(q.y)}"/>`;
   }).join("");
-  const nodes = w.sectors.map((s) => {
-    const x = X[s.layer], y = s.y + 40, r = s.id === w.home ? 30 : 24, c = 2 * Math.PI * (r - 6);
-    return `<g class="${s.status}${s.id === w.home ? " home" : ""}"><title>${esc(s.name)}: ${s.status === "held" ? "secure" : s.status === "lost" ? "hostile" : `${Math.round(s.lib)}% liberated`}</title>
-      <circle class="node" cx="${x}" cy="${y}" r="${r}"/>
-      ${s.status === "contested" ? `<circle class="arc" cx="${x}" cy="${y}" r="${r - 6}" stroke-dasharray="${(c * s.lib) / 100} ${c}"/><text class="pct" x="${x}" y="${y}">${Math.round(s.lib)}</text>` : ""}
-      ${camp[s.id] || s.status === "contested" ? `<circle class="ring" cx="${x}" cy="${y}" r="${r + 7}"/>` : ""}
-      <text class="name" x="${x}" y="${y + r + 22}">${esc(s.name)}</text></g>`;
+  const sweep = `<g class="sweep"><path d="M${C},${C}L${C},${C - 470}A470,470 0 0 1 ${f1(C + 470 * Math.sin(Math.PI / 6))},${f1(C - 470 * Math.cos(Math.PI / 6))}Z" fill="url(#war-sweep)"/></g>`;
+  const homeS = at[w.home];
+  const earth = `<g class="orb home ${homeS?.status ?? "held"}${warSel === w.home ? " sel" : ""}${camp[w.home] ? " camp" : ""}" data-id="${esc(w.home)}" tabindex="0" role="button" aria-label="${esc(homeS?.name ?? "Home")}">
+      <circle class="atmo" cx="${C}" cy="${C}" r="120"/>
+      <image href="media/war-earth.webp" x="${C - 112}" y="${C - 112}" width="224" height="224" clip-path="url(#war-globe)"/>
+      <circle cx="${C}" cy="${C}" r="112" fill="url(#war-shade)"/>
+      <circle class="edge" cx="${C}" cy="${C}" r="113"/>
+      ${camp[w.home] ? `<circle class="pulse" cx="${C}" cy="${C}" r="128"/>` : ""}
+      <text class="home-name" x="${C}" y="${C + 146}">${esc(homeS?.name ?? "Home")}</text></g>`;
+  const orbs = w.sectors.filter((s) => s.id !== w.home).map((s) => {
+    const { x, y } = pos(s.id), c = 2 * Math.PI * (OR + 8);
+    const cls = [s.status, s.status === "lost" && !s.supplied ? "cut" : "", camp[s.id] ? "camp" : "", warSel === s.id ? "sel" : ""].join(" ");
+    const lock = s.locked ? `<g transform="translate(${f1(x + 22)},${f1(y - 34)})"><rect class="lock" x="-9" y="-2" width="18" height="14" rx="2"/><path class="lock" d="M-5,-2v-5a5,5 0 0 1 10,0v5" fill="none"/></g>` : "";
+    return `<g class="orb ${cls}" data-id="${esc(s.id)}" tabindex="0" role="button" aria-label="${esc(s.name)}">
+      <circle class="hit" cx="${f1(x)}" cy="${f1(y)}" r="52"/>
+      <circle cx="${f1(x)}" cy="${f1(y)}" r="${OR}" fill="url(#war-${s.status})"/>
+      <circle cx="${f1(x)}" cy="${f1(y)}" r="${OR}" fill="url(#war-shade)"/>
+      <circle class="edge" cx="${f1(x)}" cy="${f1(y)}" r="${OR}"/>
+      ${s.status === "contested" ? `<circle class="arc" cx="${f1(x)}" cy="${f1(y)}" r="${OR + 8}" stroke-dasharray="${f1((c * s.lib) / 100)} ${f1(c)}" transform="rotate(-90 ${f1(x)} ${f1(y)})"/><text class="pct" x="${f1(x)}" y="${f1(y)}">${Math.round(s.lib)}</text>` : ""}
+      ${camp[s.id] ? `<circle class="pulse" cx="${f1(x)}" cy="${f1(y)}" r="${OR + 16}"/>` : ""}${lock}
+      <text class="name" x="${f1(x)}" y="${f1(y + OR + 30)}">${esc(s.name)}</text></g>`;
   }).join("");
-  const layerNames = w.layers.filter((l) => l.id !== "home").map((l) => `<text class="layer" x="${l.x}" y="26" text-anchor="middle">${esc(l.name)}</text>`).join("");
+  const defs = `<defs>
+      <radialGradient id="war-held" cx="35%" cy="30%" r="75%"><stop offset="0" style="stop-color:color-mix(in srgb, var(--ours) 60%, #fff)"/><stop offset="0.45" style="stop-color:color-mix(in srgb, var(--ours) 55%, #000)"/><stop offset="1" stop-color="#020805"/></radialGradient>
+      <radialGradient id="war-contested" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#c9d4d0"/><stop offset="0.45" stop-color="#4c5855"/><stop offset="1" stop-color="#070a09"/></radialGradient>
+      <radialGradient id="war-lost" cx="35%" cy="30%" r="75%"><stop offset="0" style="stop-color:color-mix(in srgb, var(--enemy) 55%, #fff)"/><stop offset="0.45" style="stop-color:color-mix(in srgb, var(--enemy) 60%, #000)"/><stop offset="1" stop-color="#0a0303"/></radialGradient>
+      <radialGradient id="war-shade" cx="30%" cy="25%" r="85%"><stop offset="0.55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.7"/></radialGradient>
+      <linearGradient id="war-sweep" x1="0" y1="0" x2="1" y2="0"><stop offset="0" style="stop-color:var(--hud)" stop-opacity="0"/><stop offset="1" style="stop-color:var(--hud)" stop-opacity="0.18"/></linearGradient>
+      <clipPath id="war-globe"><circle cx="${C}" cy="${C}" r="112"/></clipPath></defs>`;
+
+  // The side panel: the major order, who holds what, and the sector picked on the map.
+  const held = w.sectors.filter((s) => s.status === "held").length;
+  const n = (k) => w.sectors.filter((s) => s.status === k).length;
+  const trend = (t) => (t > 0.5 ? `<span class="trend up">▲ ${t.toFixed(1)}/day</span>` : t < -0.5 ? `<span class="trend down">▼ ${Math.abs(t).toFixed(1)}/day</span>` : "");
+  const o = w.order;
+  const orderCard = o ? `<div class="war-card order"><p class="k">Major order${o.title ? ` · <b>${esc(o.title)}</b>` : ""}${o.due ? ` · <span class="hot">${warLeft(o.due)} left</span>` : ""}</p>
+      <h3>${o.sector && at[o.sector] ? `Target: ${esc(at[o.sector].name)}` : "Standing orders"}</h3>
+      <p>${esc(o.task)}</p>
+      ${o.goal ? `<div class="war-bar"><i style="width:${Math.min(100, (o.done / o.goal) * 100)}%"></i></div><p class="k"><b>${o.done}/${o.goal}</b> done${o.reward ? ` · reward <b>${esc(o.reward)}</b>` : ""}</p>` : o.reward ? `<p class="k">Reward <b>${esc(o.reward)}</b></p>` : ""}</div>` : "";
+  const controlCard = `<div class="war-card"><p class="k">We hold <b>${pct(w.control ?? (held / w.sectors.length) * 100)}</b> of the Verse · enemy strength <b class="${w.strength > 100 ? "hot" : ""}">${w.strength}%</b></p>
+      <div class="war-control" aria-hidden="true"><i style="flex:${n("held")}"></i><u style="flex:${n("contested")}"></u><s style="flex:${n("lost")}"></s></div>
+      <p class="k"><b>${n("held")}</b> secure · <b>${n("contested")}</b> contested · <b>${n("lost")}</b> hostile</p>
+      <p class="k">Enemy strength climbs every day and drops with every sector we liberate.</p></div>`;
+  const pick = (warSel && at[warSel]) || (o?.sector && at[o.sector]) || w.sectors.find((s) => s.status === "contested") || homeS;
+  const help = (s) => {
+    if (s.id === w.home) return camp[s.id] ? "Home is under attack. Everything counts toward its defence." : "Home. If it falls, the war is lost.";
+    if (s.locked) return "Locked. It can't be attacked yet.";
+    if (camp[s.id]) return `Under attack: ${Math.floor(camp[s.id].got)}/${camp[s.id].need} to beat it back, ${warLeft(camp[s.id].ends)} left. Check-ins, orders and tokens all count.`;
+    if (s.status === "held") return "Secure.";
+    if (s.status === "contested") return "Check-ins hold the line here. Orders and tokens aimed at it push it toward 100%.";
+    const cut = s.supplied ? "" : " It's cut off from supply and crumbling on its own.";
+    return (front(s.id) ? "Hostile. Aim an order or deploy tokens here to start the push." : "Hostile, behind the lines. Take a neighbouring sector first.") + cut;
+  };
+  const sectorCard = pick ? `<div class="war-card"><p class="k">Sector · <b>${esc(w.layers.find((l) => l.id === pick.layer)?.name ?? "")}</b></p>
+      <h3>${esc(pick.name)}</h3>
+      <p class="k">${pick.status === "held" ? "<b>Secure</b>" : pick.status === "lost" ? '<span class="hot">Hostile</span>' : `<b>Contested · ${Math.round(pick.lib)}%</b>`} ${trend(pick.trend)}</p>
+      <p>${esc(help(pick))}</p>
+      ${pick.trait ? `<div class="perk${pick.status === "held" ? " on" : ""}"><p class="k"><b>${esc(pick.trait.name)}</b> · ${pick.status === "held" ? "working for us" : "ours once it's liberated"}</p><p>${esc(pick.trait.text)}</p></div>` : ""}
+      ${pick.lore ? `<p class="lore">${esc(pick.lore)}</p>` : ""}</div>` : "";
 
   // Defences first, by time left; then contested ground, closest to liberated first.
   const fights = [
     ...w.campaigns.slice().sort((a, b) => a.ends.localeCompare(b.ends)).map((c) => `<li><div class="row">Defend ${esc(at[c.sector].name)}<small class="hot">${warLeft(c.ends)} left</small></div><div class="war-bar"><i style="width:${Math.min(100, (c.got / c.need) * 100)}%"></i></div></li>`),
-    ...w.sectors.filter((s) => s.status === "contested" && !camp[s.id]).sort((a, b) => b.lib - a.lib).map((s) => `<li><div class="row">Liberate ${esc(s.name)}<small>${Math.round(s.lib)}%</small></div><div class="war-bar"><i style="width:${s.lib}%"></i></div></li>`)
+    ...w.sectors.filter((s) => s.status === "contested" && !camp[s.id]).sort((a, b) => b.lib - a.lib).map((s) => `<li><div class="row">Liberate ${esc(s.name)}<small>${trend(s.trend)} ${Math.round(s.lib)}%</small></div><div class="war-bar"><i style="width:${s.lib}%"></i></div></li>`)
   ];
   const feed = w.feed.slice(0, 20).map((f) => `<li class="${f.kind}"><time datetime="${esc(f.at)}">${warWhen(f.at)}</time><span>${esc(f.text)}</span></li>`);
 
   // Sectors held, contested and lost, hour by hour.
   const hist = w.history.length > 1 ? (() => {
-    const n = w.sectors.length, pts = w.history, t0 = pts[0][0], t1 = pts[pts.length - 1][0] || t0 + 1;
-    const px = (t) => ((t - t0) / (t1 - t0 || 1)) * 1000, py = (v) => 90 - (v / n) * 86;
+    const total = w.sectors.length, pts = w.history, t0 = pts[0][0], t1 = pts[pts.length - 1][0] || t0 + 1;
+    const px = (t) => ((t - t0) / (t1 - t0 || 1)) * 1000, py = (v) => 90 - (v / total) * 86;
     const area = (f, g) => `M${pts.map((p) => `${px(p[0])},${py(f(p))}`).join("L")}L${pts.slice().reverse().map((p) => `${px(p[0])},${py(g(p))}`).join("L")}Z`;
     return `<svg viewBox="0 0 1000 90" preserveAspectRatio="none" aria-label="Sectors held over time">
       <path d="${area((p) => p[1] + p[2] + p[3], (p) => p[1] + p[2])}" fill="var(--enemy)" opacity="0.55"/>
       <path d="${area((p) => p[1] + p[2], (p) => p[1])}" fill="var(--rule-hi)"/>
       <path d="${area((p) => p[1], () => 0)}" fill="var(--ours)" opacity="0.75"/></svg>`;
   })() : "";
-  const held = w.sectors.filter((s) => s.status === "held").length;
 
   box.innerHTML = `<div class="war-top"><span><b>${state === "Hostile activity" ? `<span class="hot">// ${state}</span>` : `// ${state}`}</b></span>
       <span>${w.preview ? '<span class="preview">Simulated preview</span> · ' : ""}Day ${day}${w.war.ends && w.war.status === "active" ? ` · ends in ${warLeft(w.war.ends)}` : ""}</span></div>
-    <div class="hud"><div class="war-map"><svg viewBox="0 0 1000 620" role="img" aria-label="War map: ${held} of ${w.sectors.length} sectors secure">${layerNames}${lanes}${nodes}</svg></div></div>
-    <p class="war-swipe">Swipe the map sideways to see it all →</p>
+    <div class="war-main">
+      <div class="hud"><div class="war-map"><svg viewBox="0 0 1000 1000" role="img" aria-label="War map: ${held} of ${w.sectors.length} sectors secure. Tap a sector for details.">${defs}${stars}${orbits}${sweep}${lanes}${earth}${orbs}</svg></div></div>
+      <div class="war-side">${orderCard}${controlCard}${sectorCard}</div>
+    </div>
     <div class="war-cols">
       <section><p class="label">Campaigns <small>${fights.length}</small></p><ul class="war-list">${fights.join("") || '<li class="note">Nothing is being fought over right now.</li>'}</ul></section>
       <section><p class="label">Dispatches</p><ul class="war-list war-feed">${feed.join("")}</ul></section>
     </div>
     <div class="war-stats"><div><b>${held}/${w.sectors.length}</b>Sectors secure</div><div><b>${w.totals.order}</b>Orders done</div><div><b>${w.totals.checkin}</b>Check-ins</div><div><b>${w.totals.token}</b>Tokens deployed</div></div>
     ${hist ? `<div class="war-history"><p class="label">The front, over time</p>${hist}</div>` : ""}`;
+
+  // Tap or press Enter on a sector to read about it.
+  const svg = box.querySelector(".war-map svg");
+  const choose = (e) => {
+    const g = e.target.closest(".orb");
+    if (!g || (e.type === "keydown" && e.key !== "Enter" && e.key !== " ")) return;
+    e.preventDefault();
+    warSel = g.dataset.id;
+    renderWar();
+    box.querySelector(`.orb[data-id="${CSS.escape(warSel)}"]`)?.focus({ preventScroll: true });
+  };
+  svg.addEventListener("click", choose);
+  svg.addEventListener("keydown", choose);
 }
 
 renderOrders([]); // so the bar is there from the start

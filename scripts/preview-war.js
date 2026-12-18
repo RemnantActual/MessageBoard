@@ -31,7 +31,9 @@ log.sort((a, b) => a[1].localeCompare(b[1]));
 
 // Hour by hour, as the hourly job would.
 for (let h = t0 + H; h <= now; h += H) advance(state, log, h, "automatons", config);
-const v = view(state, config, { preview: true });
+// A sample major order, as scripts/tick.js would read it from the active Order post.
+const order = { title: "#12", task: "Push into Genesis Tower: complete the Heaven Trials directive and post proof in #orders.", reward: "40 Bits + 2 Shards", due: new Date(now + 31 * H).toISOString(), sector: "genesis-tower", done: 9, goal: 20 };
+const v = view(state, config, { preview: true, order });
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, JSON.stringify(v));
 const c = (k) => v.sectors.filter((s) => s.status === k).length;
