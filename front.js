@@ -40,171 +40,169 @@ const PAL = {
   // splats
   Y: "#ffcf5a", O: "#e08a20"
 };
+// Each faction has its own shades: 1 outline, 2 base, 3 lit, 4 highlight, plus its own glow colours.
+const BUG = { 1: "#3a1606", 2: "#8f3a0c", 3: "#c25e1c", 4: "#ee9a4a", y: "#ffd36b", m: "#f3d39a", l: "#2e1204" };
+const BOT = { 1: "#121417", 2: "#2b3036", 3: "#474e56", 4: "#7d868f", R: "#ff3b3b", r: "#a51e1e", k: "#0c0d0f" };
+const SQUID = { 1: "#140c2a", 2: "#2c1f55", 3: "#46348a", 4: "#7c5cd6", c: "#5ff0ff", C: "#c8fdff" };
+// The second frame is the first with some rows swapped.
+const alt = (rows, swap) => rows.map((r, i) => swap[i] ?? r);
+
+const SCUTTLER = [
+  "        2   2   2",
+  "       232 232 232",
+  "     1123311233112331",
+  "    123444332344433234431",
+  "   12333333233333323333321",
+  "   12222222122222212222221 111",
+  "   1122222211222222112222211331",
+  "    111111111111111111111123y3m",
+  "     l  l   l  l   l   l 1331 m",
+  "    l   l   l   l  l    l 11  m",
+  "   l    l  l     l  l    l"
+];
+const BRUISER = [
+  "                       44443",
+  "          2  2  2    44333331",
+  "        12312312312 4333222221",
+  "      1233333333333143322222221",
+  "     123444343434443143222222221",
+  "    12333333333333331432222222221",
+  "    12222222222222221432222222221m",
+  "   122222222222222221432222222yy1mm",
+  "   1222222222222222213322222222211m",
+  "   12222222222222222133222222221 mm",
+  "    1222222222222221 1332222221",
+  "     11222222222211   11111111",
+  "       1111111111",
+  "     l   l   l    l   l",
+  "    l   l     l    l   l",
+  "   ll  ll      ll   ll  ll"
+];
+const TROOPER = [
+  "       11111111",
+  "      1344444431",
+  "      1333333331",
+  "      1RRRRRRRR1",
+  "      1222222221",
+  "       11122111",
+  "   1111113331111111",
+  "  134444444444444431",
+  "  133333333333333331",
+  "  1332r2222222222231kkkkkkkkkkk",
+  "  133222222222222231k333kkkkkkk",
+  "  13322222R222222231kkkk",
+  "  1332222222222222311",
+  "   13322222222222231",
+  "    111111111111111",
+  "     12221   12221",
+  "     13331   13331",
+  "     1221     1221",
+  "    1221      1221",
+  "    1221       1221",
+  "   12221      12221",
+  "   11111      11111"
+];
+const BRUTE = [
+  "           111111",
+  "          13444431",
+  "          1RRRRRR1",
+  "          13333331",
+  "   1111111111111111111111",
+  "  134444444444444444444431",
+  "  1333333333333333333333311",
+  "  13322222222222222222233331",
+  "  1332222r222222222222233331kkkkkkkkkk",
+  "  133222222222222222222333311k3333333kk",
+  "  1332222222RRR22222222333311kkkkkkkkkkk",
+  "  133222222222222222222333311k1",
+  "  13322222222222222222233331",
+  "  1333333333333333333333331",
+  "   1222222222222222222221",
+  "   1111111111111111111111",
+  "     1222221    1222221",
+  "     1333331    1333331",
+  "     1222221    1222221",
+  "     1222221    1222221",
+  "    12222221   12222221",
+  "    13333331   13333331",
+  "   111111111  111111111"
+];
+const DRIFTER = [
+  "      1111",
+  "     134431",
+  "    13333331",
+  "    13333331",
+  "    1cc22cc1",
+  "    13333331",
+  "     133331",
+  "      1331",
+  "   1112222111",
+  "  134422224431",
+  "  133c2222c331",
+  "  1331222213331",
+  " 1331 1221 1331",
+  " 131  1cc1  131",
+  " 1c1  1221  1c1",
+  "  1   1221   1",
+  "     122221",
+  "     122221",
+  "    12222221",
+  "    12222221",
+  "   1222cc2221",
+  "   1222222221",
+  "  122222222221",
+  "  1cccccccccc1",
+  "",
+  "    cCCCCCCc",
+  "",
+  "     cccccc"
+];
+const SCOUT = [
+  "        111111",
+  "       13CCCC31",
+  "      1344444431",
+  "  11111333333331111",
+  " 1344444444444444431",
+  "1c3333333333333333c31",
+  " 11222222222222222211",
+  "   1111cc1111cc1111",
+  "",
+  "      c   cc   c",
+  "        c    c"
+];
+
 const SPRITES = {
-  scav: { scale: 3, frames: [[
-    "   d  d  d",
-    "  dodddoddod",
-    " doooooooooodhh",
-    " oddoooddooodhhhh",
-    " ooooooooooodhhyhm",
-    " doooooooooodhhhh m",
-    "  ddoooooodd hhh",
-    "  l  l  l   l",
-    " l   l   l   l",
-    "l   l     l   l"
-  ], [
-    "   d  d  d",
-    "  dodddoddod",
-    " doooooooooodhh",
-    " oddoooddooodhhhh",
-    " ooooooooooodhhyhm",
-    " doooooooooodhhhhm",
-    "  ddoooooodd hhh",
-    "  l  l  l   l",
-    "   l  l  l   l",
-    "   l   l  l   l"
-  ]] },
-  warrior: { scale: 3, frames: [[
-    "                 mmm",
-    "                m   m",
-    "   d  d  d     m",
-    "  dddoddoddd  m",
-    " doooooooooodm",
-    "doooddooodddoodd",
-    "oooooooooooooodhhh",
-    "oddoooddoooddoodhhhhh",
-    "oooooooooooooodhhhyhh m",
-    "doooooooooooooodhhhhhmm",
-    " dooooooooooood  hhh",
-    "  ddoooooooodd",
-    "   l   l   l   l",
-    "  l   l     l   l",
-    " l   l       l   l",
-    "l    l        l   l"
-  ], [
-    "                mmm",
-    "               m   m",
-    "   d  d  d     m",
-    "  dddoddoddd  m",
-    " doooooooooodm",
-    "doooddooodddoodd",
-    "oooooooooooooodhhh",
-    "oddoooddoooddoodhhhhh",
-    "oooooooooooooodhhhyhhm",
-    "doooooooooooooodhhhhhmm",
-    " dooooooooooood  hhh",
-    "  ddoooooooodd",
-    "   l   l   l   l",
-    "    l   l   l   l",
-    "    l    l   l   l",
-    "    l    l   l    l"
-  ]] },
-  trooper: { scale: 3, frames: [[
-    "   gggggg",
-    "   gGGGGg",
-    "   grrrrrr",
-    "   gggggg",
-    "    kkkk",
-    "  ssssssss",
-    " sSSSSSSSs",
-    " sSrSSSSSkkkkkk",
-    " sSSSSSSSk",
-    " sssssssss",
-    "  sSSSSSs",
-    "  sssssss",
-    "   kk kk",
-    "   kk kk",
-    "   kk kk",
-    "  kkk kkk"
-  ], [
-    "   gggggg",
-    "   gGGGGg",
-    "   grrrrrr",
-    "   gggggg",
-    "    kkkk",
-    "  ssssssss",
-    " sSSSSSSSs",
-    " sSrSSSSSkkkkkk",
-    " sSSSSSSSk",
-    " sssssssss",
-    "  sSSSSSs",
-    "  sssssss",
-    "   kk  kk",
-    "  kk    kk",
-    "  kk    kk",
-    " kkk   kkk"
-  ]] },
-  drone: { scale: 3, frames: [[
-    "PPPPPPPPPPPPPPPP",
-    "       kk",
-    "   ssssssssss",
-    "   sSSSSSSSSs",
-    "    sSSSSrrs",
-    "     ssssss",
-    "      kkkkkkk"
-  ], [
-    "    PPPPPPPP",
-    "       kk",
-    "   ssssssssss",
-    "   sSSSSSSSSs",
-    "    sSSSSrrs",
-    "     ssssss",
-    "      kkkkkkk"
-  ]] },
-  overseer: { scale: 3, frames: [[
-    "    vvvv",
-    "   vvvvvv",
-    "  vvbbbbvv",
-    "  vbccccbv",
-    "  vbbbbbbv",
-    "  vvvvvvvv",
-    " vvvvpvvvvv",
-    " vvvvpvvvvv",
-    " vvvpupvvvv",
-    " vvvvpvvvvv",
-    "vvvvvpvvvvvv",
-    "vvvvvpvvvvvv",
-    "cccccccccccc",
-    "",
-    "   cccccc"
-  ], [
-    "    vvvv",
-    "   vvvvvv",
-    "  vvbbbbvv",
-    "  vbccccbv",
-    "  vbbbbbbv",
-    "  vvvvvvvv",
-    " vvvvpvvvvv",
-    " vvvvpvvvvv",
-    " vvvpupvvvv",
-    " vvvvpvvvvv",
-    "vvvvvpvvvvvv",
-    "vvvvvpvvvvvv",
-    "cccccccccccc",
-    "",
-    "  c cccc c"
-  ]] },
-  watcher: { scale: 3, frames: [[
-    "   c c c",
-    "  c     c",
-    " c  vvv  c",
-    "   vuuuv",
-    "c  vuwuv  c",
-    "   vuuuv",
-    " c  vvv  c",
-    "  c     c",
-    "   c c c"
-  ], [
-    "    c c",
-    " c       c",
-    "    vvv",
-    "c  vuuuv  c",
-    "   vuwuv",
-    "c  vuuuv  c",
-    "    vvv",
-    " c       c",
-    "    c c"
-  ]] },
+  scuttler: { scale: 2, pal: BUG, frames: [SCUTTLER, alt(SCUTTLER, {
+    8: "     l   l  l   l   l  l 1331 m",
+    9: "     l   l   l  l   l   l11   m",
+    10: "     l   l   l  l   l   l" })] },
+  bruiser: { scale: 2, pal: BUG, frames: [BRUISER, alt(BRUISER, {
+    13: "      l   l  l    l   l",
+    14: "      l   l  l     l   l",
+    15: "     ll  ll  ll    ll  ll" })] },
+  trooper: { scale: 2, pal: BOT, frames: [TROOPER, alt(TROOPER, {
+    15: "      12221 12221",
+    16: "      13331 13331",
+    17: "       1221 1221",
+    18: "       1221 1221",
+    19: "       1221 1221",
+    20: "      12221 12221",
+    21: "      11111 11111" })] },
+  brute: { scale: 2, pal: BOT, frames: [BRUTE, alt(BRUTE, {
+    2: "          1rrrrrr1",
+    18: "     1222221     1222221",
+    19: "      1222221    1222221",
+    20: "      12222221   12222221",
+    21: "      13333331   13333331",
+    22: "     111111111  111111111" })] },
+  drifter: { scale: 2, pal: SQUID, frames: [DRIFTER, alt(DRIFTER, {
+    4: "    1CC22CC1",
+    25: "     cccccc",
+    27: "    cCCCCCCc" })] },
+  scout: { scale: 2, pal: SQUID, frames: [SCOUT, alt(SCOUT, {
+    7: "   1111CC1111CC1111",
+    9: "       c  cc  c",
+    10: "      c      c" })] },
   goo: { scale: 3, frames: [[
     "  Y    Y",
     " Y  OO   Y",
@@ -241,7 +239,7 @@ const SPRITES = {
 const drawn = {};
 function draw(name) {
   if (drawn[name]) return drawn[name];
-  const { scale, frames } = SPRITES[name];
+  const { scale, frames, pal } = SPRITES[name];
   const cols = Math.max(...frames.flat().map((r) => r.length)), rows = Math.max(...frames.map((f) => f.length));
   const g = frames.map((rowsOf, i) => {
     let rects = "";
@@ -250,7 +248,8 @@ function draw(name) {
         const ch = row[x];
         let n = 1;
         while (row[x + n] === ch) n++;
-        if (PAL[ch]) rects += `<rect x="${x}" y="${y}" width="${n}" height="1" fill="${PAL[ch]}"/>`;
+        const fill = (pal ?? PAL)[ch];
+        if (fill) rects += `<rect x="${x}" y="${y}" width="${n}" height="1" fill="${fill}"/>`;
         x += n;
       }
     });
@@ -263,16 +262,16 @@ function draw(name) {
 // Ground units walk the bottom of the screen; air units cross the middle.
 const FACTIONS = {
   terminids: { splat: "goo", units: [
-    { art: "scav", speed: [70, 110], ground: true, weight: 3 },
-    { art: "warrior", speed: [38, 60], ground: true, weight: 1 }
+    { art: "scuttler", speed: [70, 110], ground: true, weight: 3 },
+    { art: "bruiser", speed: [40, 62], ground: true, weight: 1 }
   ] },
   automatons: { splat: "sparks", units: [
     { art: "trooper", speed: [26, 40], ground: true, weight: 3 },
-    { art: "drone", speed: [55, 85], air: true, weight: 1.4 }
+    { art: "brute", speed: [16, 26], ground: true, weight: 1 }
   ] },
   illuminate: { splat: "rings", units: [
-    { art: "overseer", speed: [20, 32], ground: true, float: true, weight: 2 },
-    { art: "watcher", speed: [30, 55], air: true, weight: 2 }
+    { art: "drifter", speed: [20, 32], ground: true, float: true, weight: 2 },
+    { art: "scout", speed: [35, 60], air: true, weight: 2 }
   ] }
 };
 for (const f of Object.values(FACTIONS)) for (const u of f.units) Object.assign(u, draw(u.art));
