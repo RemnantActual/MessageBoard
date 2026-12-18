@@ -31,6 +31,11 @@
   --display: "Chakra Petch", Bahnschrift, "DIN Alternate", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
   --mono: "Share Tech Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
+/* While the board is set to an enemy faction (see FRONT in the script), its colour takes over from the green. */
+:root[data-front="terminids"] { --panel: rgba(255, 170, 50, 0.04); --panel-2: rgba(255, 170, 50, 0.08); --rule: #2a2216; --rule-hi: #40311d; --green: #ffb22e; --hud: rgba(255, 178, 46, 0.5); --barbg: #110a02; }
+:root[data-front="automatons"] { --panel: rgba(255, 70, 70, 0.04); --panel-2: rgba(255, 70, 70, 0.08); --rule: #2a1818; --rule-hi: #422222; --green: #ff4d4d; --hud: rgba(255, 77, 77, 0.5); --barbg: #120404; }
+:root[data-front="illuminate"] { --panel: rgba(170, 130, 255, 0.045); --panel-2: rgba(170, 130, 255, 0.09); --rule: #211c30; --rule-hi: #342a50; --green: #b48cff; --hud: rgba(95, 240, 255, 0.45); --barbg: #08051a; }
+:root[data-front] .hud:hover > .job, :root[data-front] .job[open] { border-color: var(--hud); }
 * { box-sizing: border-box; }
 /* Stops iPhones from enlarging text on their own, which made the bar huge. */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bg); }
@@ -92,6 +97,7 @@ footer.wrap::before { content: "// "; color: var(--green); }
 /* The bar between the header and the tabs: active orders, or IDLE_TEXT when there are none.
    A fixed tag on the left says which; the text scrolls in under it. */
 .orders { position: relative; display: block; width: 100%; padding: 11px 0; border: solid var(--rule-hi); border-width: 1px 0; background: #040c07; color: var(--green); font: 15px/1.5 var(--mono); letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; --barbg: #040c07; }
+:root[data-front] .orders:not(.tint) { --barbg: inherit; background: var(--barbg); }
 .orders::before { content: "// STANDBY"; position: absolute; z-index: 1; top: 0; bottom: 0; left: 0; display: flex; align-items: center; padding: 0 64px 0 14px; background: linear-gradient(90deg, var(--barbg) calc(100% - 52px), transparent); color: var(--muted); font-size: 0.8em; letter-spacing: 0.14em; }
 .orders:not(.idle)::before { content: "// ACTIVE ORDER"; color: inherit; }
 .orders.idle { color: var(--muted); }
@@ -438,7 +444,7 @@ details .old { padding: 18px 0; border-bottom: 1px solid var(--rule); }
 // other people can't post here. A title of "Notice" or "Notice: ..." goes in the banner.
 const REPO = "RemnantActual/MessageBoard";
 const AUTHOR = "RemnantActual";
-const CACHE = "oh-board-7";
+const CACHE = "oh-board-8";
 // Scrolls under the header while no order is active.
 const IDLE_TEXT = ["Outer Heaven", "Remnant Division", "Uplink established", "No active orders", "Stand by", "No one left behind"];
 
@@ -448,6 +454,11 @@ const LORE = /^\s*lore\s*:\s*/i; // "Lore: Title" goes on the Lore tab
 // "Project: Title" goes on the Projects tab, "Order: Title" in the scrolling bar.
 // Hidden lines in the post set its status and, if it has one, its deadline.
 const JOB = /^\s*(project|order)\s*:\s*/i;
+// "Front: Terminids" (or Automatons, Illuminate) sets the whole board to that enemy faction while it's open.
+// An active order with <!-- front: NAME --> does the same while it lasts, and wins over a Front post.
+// ?front=NAME in the address previews one (?front=none turns it off) without changing anything for anyone else.
+const FRONT = /^\s*front\s*(?::|$)\s*/i;
+const FACTIONS = ["terminids", "automatons", "illuminate"];
 const STATUS = { active: "Active", planned: "Planned", paused: "On hold", done: "Done" };
 // CCN keeps the songs in one issue per year, one JSON line each:
 // [date, YouTube id, title, artist, id, caption]
@@ -471,9 +482,10 @@ async function load() {
     .flatMap((i) => i.body.match(/^\[.*\]$/gm) ?? [])
     .map((line) => JSON.parse(line))
     .sort((a, b) => b[0].localeCompare(a[0])); // stable, so same-day order is kept
-  const all = issues.filter((i) => !SONGS.test(i.title)).map((i) => ({ id: i.number, title: i.title, html: i.body_html || "", color: i.body?.match(/^<!-- color: (purple|blue|green|gold|orange|red|grey) -->/)?.[1], look: i.body?.match(/<!-- look: (signal|horizon|candle|terminal|breach|halo|directive|token|glyph) -->/)?.[1], at: i.body?.match(/<!-- date: (\d{4}-\d\d-\d\d) -->/)?.[1].concat("T12:00") ?? i.created_at, status: i.body?.match(/<!-- status: (active|planned|paused|done) -->/)?.[1] ?? "active", due: i.body?.match(/<!-- due: (\d{4}-\d\d-\d\d(?:T\d\d:\d\dZ)?) -->/)?.[1] }))
+  const all = issues.filter((i) => !SONGS.test(i.title)).map((i) => ({ id: i.number, title: i.title, html: i.body_html || "", color: i.body?.match(/^<!-- color: (purple|blue|green|gold|orange|red|grey) -->/)?.[1], look: i.body?.match(/<!-- look: (signal|horizon|candle|terminal|breach|halo|directive|token|glyph) -->/)?.[1], at: i.body?.match(/<!-- date: (\d{4}-\d\d-\d\d) -->/)?.[1].concat("T12:00") ?? i.created_at, status: i.body?.match(/<!-- status: (active|planned|paused|done) -->/)?.[1] ?? "active", due: i.body?.match(/<!-- due: (\d{4}-\d\d-\d\d(?:T\d\d:\d\dZ)?) -->/)?.[1], front: i.body?.match(/<!-- front: (terminids|automatons|illuminate) -->/)?.[1] }))
     .sort((a, b) => new Date(b.at) - new Date(a.at));
-  return { posts: all.filter((p) => !LORE.test(p.title) && !JOB.test(p.title)), jobs: all.filter((p) => JOB.test(p.title)), lore: all.filter((p) => LORE.test(p.title)).reverse(), songs };
+  const fronts = all.filter((p) => FRONT.test(p.title)).map((p) => p.front ?? p.title.toLowerCase().match(/terminids|automatons|illuminate/)?.[0]).filter(Boolean);
+  return { fronts, posts: all.filter((p) => !LORE.test(p.title) && !JOB.test(p.title) && !FRONT.test(p.title)), jobs: all.filter((p) => JOB.test(p.title)), lore: all.filter((p) => LORE.test(p.title)).reverse(), songs };
 }
 
 // Turns video, music and picture links in a post into players. A bare link is
@@ -708,8 +720,10 @@ function renderProjects(jobs) {
 const bar = document.getElementById("orders");
 let barText = "", barTimer, moving, barSize, copyWidth = 0;
 document.fonts?.ready.then(() => fillBar());
+const activeOrders = (jobs) => jobs.filter((p) => /^\s*order/i.test(p.title) && p.status === "active" && !(p.due && dueAt(p.due) <= new Date()));
 function renderOrders(jobs) {
-  const orders = jobs.filter((p) => /^\s*order/i.test(p.title) && p.status === "active" && !(p.due && dueAt(p.due) <= new Date()));
+  const orders = activeOrders(jobs);
+  applyFront(pickFront(orders));
   // Takes an order down the moment its time is up, on a page that's still open.
   const next = Math.min(...orders.filter((p) => p.due).map((p) => dueAt(p.due) - Date.now()));
   clearTimeout(barTimer);
@@ -763,6 +777,26 @@ function fillBar() {
 let barWidth = innerWidth;
 addEventListener("resize", () => { if (innerWidth !== barWidth) { barWidth = innerWidth; fillBar(); } });
 
+// The faction the board is set to, if any. front.js, with the enemies, only loads while there is one.
+let standingFronts = [], shownFront;
+function pickFront(orders) {
+  const asked = new URLSearchParams(location.search).get("front")?.toLowerCase();
+  if (asked) return FACTIONS.includes(asked) ? asked : null;
+  return orders.find((p) => p.front)?.front ?? standingFronts[0] ?? null;
+}
+function applyFront(f) {
+  if (f === shownFront) return;
+  shownFront = f;
+  if (f) document.documentElement.dataset.front = f;
+  else delete document.documentElement.dataset.front;
+  if (window.Front) return Front.set(f);
+  if (!f || document.getElementById("front-script")) return;
+  const s = Object.assign(document.createElement("script"), { id: "front-script", src: "front.js?v=1" });
+  s.onload = () => Front.set(shownFront);
+  s.onerror = () => s.remove();
+  document.head.append(s);
+}
+
 // Oldest first, so it reads in the order it was written.
 function renderLore(lore) {
   const box = document.getElementById("lore-list");
@@ -771,7 +805,8 @@ function renderLore(lore) {
     <summary>${esc(p.title.replace(LORE, ""))}</summary><div class="body">${p.html}</div></details>`).join("") || `<p class="note">No lore yet.</p>`;
 }
 
-function render({ posts, jobs, songs, lore }) {
+function render({ posts, jobs, songs, lore, fronts = [] }) {
+  standingFronts = fronts;
   renderSongs(songs);
   renderProjects(jobs);
   renderOrders(jobs);
