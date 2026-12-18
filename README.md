@@ -21,7 +21,7 @@ New posts can also go to a Discord channel: pick one at the bottom of the form.
 Two hidden lines can go at the top of a post. CCN's forms set them for you; by hand, they look like this:
 
 - `<!-- date: 2026-12-09 -->` shows that date instead of the real one, and sorts the post by it.
-- `<!-- look: NAME -->` gives the post its own look. NAME is one of: `signal` (green camera footage), `horizon` (black and white), `candle` (one lit candle), `terminal` (green console with a blinking cursor), `breach` (red alert with hazard stripes) or `halo` (gold sigil over the title).
+- `<!-- look: NAME -->` gives the post its own look. NAME is one of: `signal` (green camera footage), `horizon` (black and white), `candle` (one lit candle), `terminal` (green console with a blinking cursor), `breach` (red alert with hazard stripes), `halo` (gold sigil over the title), `directive` (a Heaven Trials briefing on a green CRT screen), `token` (the triangle-eye token with a full-spectrum edge) or `glyph` (a band of glyphs over a silver title).
 
 Posts titled `Project: ...` go on the Projects tab. Posts titled `Order: ...` scroll by in a bar under the header, in place of its usual text. Two hidden lines at the top of either one set:
 

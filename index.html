@@ -342,6 +342,46 @@ button.embed:hover::before { background: #000; }
   .terminal h2::after, .breach > div:first-child::after, .halo > div:first-child::after { animation: none; }
 }
 
+/* Lore looks (Dec 2026), set the same way: <!-- look: directive -->, <!-- look: token --> or <!-- look: glyph -->. */
+.directive, .token, .glyph { position: relative; margin: 36px 0; padding: 0; border: 1px solid; overflow: hidden; --poster: "Oswald", Bahnschrift, "DIN Condensed", "Avenir Next Condensed", "Roboto Condensed", sans-serif-condensed, "Arial Narrow", sans-serif; }
+:is(.directive, .token, .glyph) .body { margin: 0; }
+:is(.directive, .token, .glyph) .stamp { display: inline-block; margin-top: 12px; }
+:is(.directive, .token, .glyph) .embed { margin: 16px 0; }
+/* directive: a Heaven Trials briefing from Genesis Global's Office of Ascension, on a pale green CRT screen in a dark bezel. */
+.directive { border-color: #222; padding: 12px; background: #0b0c0b; }
+.directive > div:first-child, .directive .body { background: radial-gradient(ellipse 90% 80% at 50% 45%, #2f5a3e, #14301f 60%, #08160e); }
+.directive > div:first-child { position: relative; padding: 22px 20px 20px; border-radius: 22px 22px 0 0; text-align: center; box-shadow: inset 0 18px 30px -12px rgba(0, 0, 0, 0.8); }
+.directive > div:first-child::before { content: "// GENESIS GLOBAL — OFFICE OF ASCENSION\A// TRIAL DIRECTIVE"; display: block; margin-bottom: 18px; white-space: pre-wrap; font: 12px/1.6 var(--mono); letter-spacing: 0.08em; color: #cfeedd; text-align: left; }
+.directive h2 { font: 700 clamp(40px, 10vw, 76px)/1 var(--poster); font-stretch: condensed; text-transform: uppercase; text-wrap: balance; color: #fff; text-shadow: 0 0 14px rgba(214, 255, 230, 0.55); animation: look-flicker 6s steps(1, end) infinite; }
+.directive .stamp time { color: #b8dcc6; }
+.directive .body { padding: 6px 20px 28px; border-radius: 0 0 22px 22px; font: 15px/1.7 var(--mono); color: #f2fff7; text-align: center; box-shadow: inset 0 -18px 30px -12px rgba(0, 0, 0, 0.8); }
+.directive .body a { color: #fff; }
+.directive::after { content: ""; position: absolute; inset: 12px; border-radius: 22px; pointer-events: none; background: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAADCAYAAABS3WWCAAAAD0lEQVR42mNgYGCwYIADAAJ3ADmpk1ObAAAAAElFTkSuQmCC) 0 0 / 1px 3px; image-rendering: pixelated; opacity: 0.6; box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.75); }
+.directive:has(iframe)::after { display: none; }
+/* token: a rewards post. A full-spectrum edge that keeps cycling and the triangle-eye token above the title. */
+.token { border: 2px solid transparent; text-align: center; background: radial-gradient(ellipse 80% 60% at 50% 10%, #1b1b22, #08080b 70%) padding-box, linear-gradient(90deg, #ff3b4f, #ff9a2f, #ffe14a, #4ef08a, #2fd8ff, #5a6bff, #c44dff, #ff3b4f) 0 0 / 200% 100% border-box; animation: look-spectrum 6s linear infinite; }
+.token > div:first-child { padding: 28px 20px 20px; }
+.token > div:first-child::before { content: ""; display: block; width: 92px; height: 84px; margin: 0 auto 18px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 110' fill='none' stroke='%23fff' stroke-linejoin='round'%3E%3Cpath d='M60 6L114 102H6Z' stroke-width='4'/%3E%3Cpath d='M30 70Q60 40 90 70Q60 98 30 70Z' stroke-width='3.5'/%3E%3Ccircle cx='60' cy='70' r='10' fill='%23fff' stroke='none'/%3E%3Cpath d='M60 22V34M44 46L50 54M76 46L70 54' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; filter: drop-shadow(-2px 0 #ff3b4f) drop-shadow(2px 0 #2fd8ff) drop-shadow(0 0 10px rgba(255, 255, 255, 0.45)); }
+.token h2 { font: 700 clamp(34px, 9vw, 62px)/1.04 var(--display); text-transform: uppercase; text-wrap: balance; color: #fff; }
+.token .stamp time { color: #b9b9c8; }
+.token .body { padding: 0 20px 28px; font-size: 18px; color: #ecebf5; }
+.token .body a { color: #ffe14a; }
+/* glyph: an inscription in the glyph key. A slow band of glyphs runs over a silver title. */
+.glyph { border-color: #2c2f38; background: radial-gradient(circle at 50% 0, transparent 0 60px, rgba(200, 210, 230, 0.06) 61px 62px, transparent 63px 110px, rgba(200, 210, 230, 0.05) 111px 112px, transparent 113px), radial-gradient(ellipse 100% 80% at 50% 0, #15171d, #060709 70%); text-align: center; }
+.glyph > div:first-child { padding: 0 20px 20px; }
+.glyph > div:first-child::before { content: "∰ ⍾ ⟂ ∴ ↻ ⊙ ⋈ ∥ ❦ ≈ ⏚ ∘ ∅ ▒ ∰ ⍾ ⟂ ∴ ↻ ⊙ ⋈ ∥ ❦ ≈ ⏚ ∘ ∅ ▒ ∰ ⍾ ⟂ ∴ ↻ ⊙ ⋈ ∥ ❦ ≈ ⏚ ∘ ∅ ▒ ∰ ⍾ ⟂ ∴ ↻ ⊙ ⋈ ∥ ❦ ≈ ⏚ ∘ ∅ ▒ ∰ ⍾ ⟂ ∴ ↻ ⊙ ⋈ ∥ ❦ ≈ ⏚ ∘ ∅ ▒ ∰ ⍾ ⟂ ∴ ↻ ⊙ ⋈ ∥ ❦ ≈ ⏚ ∘ ∅ ▒ "; display: block; width: max-content; margin: 0 0 22px; padding: 12px 0 10px; white-space: nowrap; font: 20px/1 "Apple Symbols", "Segoe UI Symbol", "Noto Sans Symbols", "Noto Sans Math", "Cambria Math", "DejaVu Sans", sans-serif; letter-spacing: 0.4em; color: #c7cfe0; text-shadow: 0 0 8px rgba(199, 207, 224, 0.6); animation: look-glyphs 60s linear infinite; }
+.glyph > div:first-child::after { content: "39 STATES // ∰ ⍾ ⟂"; display: block; margin-top: 14px; font: 12px/1 var(--mono); letter-spacing: 0.2em; color: #7f879a; }
+.glyph h2 { font: 700 clamp(32px, 8.5vw, 58px)/1.05 var(--display); text-transform: uppercase; text-wrap: balance; background: linear-gradient(#ffffff, #c7cfe0 60%, #8a93a8); background-clip: text; -webkit-background-clip: text; color: transparent; filter: drop-shadow(0 0 14px rgba(199, 207, 224, 0.35)); }
+.glyph .stamp time { color: #a8b0c2; }
+.glyph .body { padding: 4px 20px 28px; font-size: 18px; color: #dfe3ee; }
+.glyph .body a { color: #ffffff; }
+@keyframes look-flicker { 0%, 96% { opacity: 1; } 97% { opacity: 0.82; } 98% { opacity: 1; } 99% { opacity: 0.9; } }
+@keyframes look-spectrum { to { background-position: 0 0, 200% 0; } }
+@keyframes look-glyphs { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) {
+  .directive h2, .token, .glyph > div:first-child::before { animation: none; }
+}
+
 details { padding: 28px 0; }
 summary { cursor: pointer; color: var(--muted); }
 summary:hover { color: var(--text); }
@@ -398,7 +438,7 @@ details .old { padding: 18px 0; border-bottom: 1px solid var(--rule); }
 // other people can't post here. A title of "Notice" or "Notice: ..." goes in the banner.
 const REPO = "RemnantActual/MessageBoard";
 const AUTHOR = "RemnantActual";
-const CACHE = "oh-board-6";
+const CACHE = "oh-board-7";
 // Scrolls under the header while no order is active.
 const IDLE_TEXT = ["Outer Heaven", "Remnant Division", "Uplink established", "No active orders", "Stand by", "No one left behind"];
 
@@ -431,7 +471,7 @@ async function load() {
     .flatMap((i) => i.body.match(/^\[.*\]$/gm) ?? [])
     .map((line) => JSON.parse(line))
     .sort((a, b) => b[0].localeCompare(a[0])); // stable, so same-day order is kept
-  const all = issues.filter((i) => !SONGS.test(i.title)).map((i) => ({ id: i.number, title: i.title, html: i.body_html || "", color: i.body?.match(/^<!-- color: (purple|blue|green|gold|orange|red|grey) -->/)?.[1], look: i.body?.match(/<!-- look: (signal|horizon|candle|terminal|breach|halo) -->/)?.[1], at: i.body?.match(/<!-- date: (\d{4}-\d\d-\d\d) -->/)?.[1].concat("T12:00") ?? i.created_at, status: i.body?.match(/<!-- status: (active|planned|paused|done) -->/)?.[1] ?? "active", due: i.body?.match(/<!-- due: (\d{4}-\d\d-\d\d(?:T\d\d:\d\dZ)?) -->/)?.[1] }))
+  const all = issues.filter((i) => !SONGS.test(i.title)).map((i) => ({ id: i.number, title: i.title, html: i.body_html || "", color: i.body?.match(/^<!-- color: (purple|blue|green|gold|orange|red|grey) -->/)?.[1], look: i.body?.match(/<!-- look: (signal|horizon|candle|terminal|breach|halo|directive|token|glyph) -->/)?.[1], at: i.body?.match(/<!-- date: (\d{4}-\d\d-\d\d) -->/)?.[1].concat("T12:00") ?? i.created_at, status: i.body?.match(/<!-- status: (active|planned|paused|done) -->/)?.[1] ?? "active", due: i.body?.match(/<!-- due: (\d{4}-\d\d-\d\d(?:T\d\d:\d\dZ)?) -->/)?.[1] }))
     .sort((a, b) => new Date(b.at) - new Date(a.at));
   return { posts: all.filter((p) => !LORE.test(p.title) && !JOB.test(p.title)), jobs: all.filter((p) => JOB.test(p.title)), lore: all.filter((p) => LORE.test(p.title)).reverse(), songs };
 }
