@@ -16,21 +16,22 @@ const css = `
 #nr .game::before { top: -6px; left: -6px; border-width: 2px 0 0 2px; }
 #nr .game::after { right: -6px; bottom: -6px; border-width: 0 2px 2px 0; }
 #nr .stats { display: flex; align-items: center; gap: 6px 18px; flex-wrap: wrap; padding: 10px 12px; border-bottom: 1px solid var(--rule); font: 13px/1.2 var(--mono); color: var(--muted); }
-#nr .stats b { font: 700 17px/1 var(--display); color: var(--text); margin-right: 5px; }
+#nr .stats b { display: inline-block; min-width: 1.6ch; font: 700 17px/1 var(--display); font-variant-numeric: tabular-nums; color: var(--text); margin-right: 5px; }
+#nr .stats b#nr-sTime { min-width: 3.4ch; }
 #nr .stats .pause { margin-left: auto; min-width: 44px; min-height: 36px; border: 1px solid var(--rule2); background: transparent; color: var(--green); font: 13px var(--mono); padding: 0 10px; }
 #nr .trace { display: flex; align-items: center; gap: 10px; padding: 8px 12px; font: 13px/1 var(--mono); color: var(--muted); }
 #nr .bar { flex: 1; height: 8px; background: #0b1410; border: 1px solid var(--rule2); position: relative; overflow: hidden; }
 #nr .bar i { position: absolute; inset: 0 auto 0 0; background: var(--green); width: 100%; }
 #nr .bar.low i { background: var(--red); }
 #nr canvas { display: block; width: 100%; height: clamp(210px, 38vw, 300px); touch-action: manipulation; }
-#nr .code { min-height: 118px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 12px 10px 16px; border-top: 1px solid var(--rule); }
+#nr .code { height: 150px; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 12px 10px 16px; border-top: 1px solid var(--rule); }
 #nr .who { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; justify-content: center; text-align: center; }
 #nr .who strong { font: 700 18px/1 var(--display); text-transform: uppercase; color: var(--green); }
 #nr .who span { font: 13px/1.3 var(--mono); color: var(--muted); }
 #nr .mirror .who strong { color: var(--red); }
 #nr .op .who strong { color: var(--ice); }
-#nr .arrows { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
-#nr .ar { width: clamp(30px, 8.4vw, 38px); height: clamp(30px, 8.4vw, 38px); border: 1px solid var(--rule2); display: grid; place-items: center; color: var(--muted); border-radius: 3px; background: #050a08; }
+#nr .arrows { display: flex; flex-wrap: nowrap; justify-content: center; gap: 5px; width: 100%; max-width: 410px; }
+#nr .ar { flex: 0 1 40px; aspect-ratio: 1; border: 1px solid var(--rule2); display: grid; place-items: center; color: var(--muted); border-radius: 3px; background: #050a08; }
 #nr .ar svg { width: 62%; height: 62%; fill: currentColor; }
 #nr .ar.ok { color: #000; background: var(--green); border-color: var(--green); }
 #nr .ar.cur { color: var(--text); border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
@@ -40,8 +41,8 @@ const css = `
 #nr .mirror .ar.ok { background: var(--red); border-color: var(--red); }
 #nr .bad .arrows { animation: nr-jolt 0.28s steps(1, end); }
 @keyframes nr-jolt { 0% { transform: translateX(5px); } 30% { transform: translateX(-6px); } 60% { transform: translateX(3px); } 100% { transform: none; } }
-#nr .forkpick { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
-#nr .forkpick span { display: flex; align-items: center; gap: 8px; border: 1px solid var(--rule2); padding: 8px 12px; font: 15px/1 var(--display); }
+#nr .forkpick { display: flex; gap: 8px; flex-wrap: nowrap; justify-content: center; }
+#nr .forkpick span { display: flex; align-items: center; gap: 6px; border: 1px solid var(--rule2); padding: 8px 10px; font: 14px/1.15 var(--display); }
 #nr .forkpick svg { width: 18px; height: 18px; fill: var(--green); }
 #nr .forkpick .opt svg { fill: var(--ice); }
 #nr .ov { position: absolute; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center; padding: 18px; background: rgba(0, 0, 0, 0.84); }
@@ -60,9 +61,9 @@ const css = `
 #nr .endstats div { border: 1px solid var(--rule); padding: 8px 4px; }
 #nr .endstats b { display: block; font: 700 24px/1 var(--display); color: var(--text); }
 #nr .endstats span { font: 13px/1.3 var(--mono); color: var(--muted); }
-#nr .pad { display: none; grid-template-columns: repeat(3, 68px); grid-template-rows: repeat(3, 68px); gap: 10px; justify-content: center; margin: 20px auto 4px; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#nr .pad { display: none; grid-template-columns: repeat(3, 68px); grid-template-rows: repeat(3, 68px); gap: 10px; justify-content: center; margin: 20px auto 4px; touch-action: none; overscroll-behavior: contain; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 @media (hover: none), (pointer: coarse), (max-width: 760px) { #nr .pad { display: grid; } }
-#nr .pad button { border: 1px solid var(--rule2); background: rgba(78, 240, 138, 0.05); color: var(--green); border-radius: 12px; display: grid; place-items: center; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+#nr .pad button { border: 1px solid var(--rule2); background: rgba(78, 240, 138, 0.05); color: var(--green); border-radius: 12px; display: grid; place-items: center; touch-action: none; -webkit-tap-highlight-color: transparent; }
 #nr .pad button svg { width: 30px; height: 30px; fill: currentColor; }
 #nr .pad button.on { background: rgba(78, 240, 138, 0.28); border-color: var(--green); }
 #nr .pad .u { grid-area: 1/2; } #nr .pad .l { grid-area: 2/1; } #nr .pad .c { grid-area: 2/2; font: 13px var(--mono); color: var(--muted); } #nr .pad .r { grid-area: 2/3; } #nr .pad .d { grid-area: 3/2; }
