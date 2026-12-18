@@ -92,7 +92,7 @@ footer.wrap::before { content: "// "; color: var(--green); }
 /* The bar between the header and the tabs: active orders, or IDLE_TEXT when there are none.
    A fixed tag on the left says which; the text scrolls in under it. */
 .orders { position: relative; display: block; width: 100%; padding: 11px 0; border: solid var(--rule-hi); border-width: 1px 0; background: #040c07; color: var(--green); font: 15px/1.5 var(--mono); letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; --barbg: #040c07; }
-.orders::before { content: "// STANDBY"; position: absolute; z-index: 1; top: 0; bottom: 0; left: 0; display: flex; align-items: center; padding: 0 22px 0 14px; background: linear-gradient(90deg, var(--barbg) calc(100% - 18px), transparent); color: var(--muted); font-size: 0.8em; letter-spacing: 0.14em; }
+.orders::before { content: "// STANDBY"; position: absolute; z-index: 1; top: 0; bottom: 0; left: 0; display: flex; align-items: center; padding: 0 64px 0 14px; background: linear-gradient(90deg, var(--barbg) calc(100% - 52px), transparent); color: var(--muted); font-size: 0.8em; letter-spacing: 0.14em; }
 .orders:not(.idle)::before { content: "// ACTIVE ORDER"; color: inherit; }
 .orders.idle { color: var(--muted); }
 .orders.tint { color: var(--on); background: var(--c); border-color: var(--c); --barbg: var(--c); }
@@ -103,7 +103,7 @@ footer.wrap::before { content: "// "; color: var(--green); }
 .orders time { font-size: inherit; color: inherit; }
 @media (max-width: 520px) {
   .orders { padding: 7px 0; font-size: 12px; }
-  .orders::before { padding: 0 16px 0 10px; }
+  .orders::before { padding: 0 44px 0 10px; background: linear-gradient(90deg, var(--barbg) calc(100% - 36px), transparent); }
   .orders > span > span { padding-right: 40px; }
 }
 
