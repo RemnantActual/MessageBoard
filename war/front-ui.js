@@ -199,7 +199,7 @@
     if (!s || s.war !== "on") {
       return `<section class="hud pad fw-admin"><p class="k slash">Enemy command <span class="red">· admins only</span></p>
         <div class="row"><span class="k">${s ? "War over. Start a new one:" : "No war yet. Start one:"}</span>${["Easy", "Normal", "Hard"].map((l) => `<button class="btn" data-act="level" data-v="${l}" aria-pressed="${ui.level === l}">${l}</button>`).join("")}<button class="btn solid" data-act="start">Start war</button></div>
-        <p class="k">The board starts empty with ${s ? "the same fronts as the last war" : "one front"}; ${W.FRONT_TROOPS} troops a front on Normal.</p>${msgLine()}</section>`;
+        <p class="k">The board starts empty with ${s ? "the same fronts as the last war" : "one front"}; ${W.FRONT_TROOPS} troops a front on Normal.</p>${msgLine()}${pwPanel()}</section>`;
     }
     const { FR, fn } = v;
     return `<section class="hud pad fw-admin"><div class="row sb"><p class="k slash">Enemy command <span class="red">· admins only</span></p><p class="k">${FR.map((f) => `${esc(f.name)} ${W.spare(s, f.id)}/${s.total[f.id]}`).join(" · ")}</p></div>
