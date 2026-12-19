@@ -29,6 +29,10 @@
   let file = null, snap = null, locks = [], box = null, timer = 0, playing = 0;
   // moves posted since the Action last saved front-moves.json, read straight from the War moves issue
   let fresh = [], freshAt = 0, freshWait = 0, freshFor = null;
+  // sends made from this page, played on the map straight away until their real move comes back (CCN posts
+  // them a few seconds later): { node, n, by, at }. ui.onWay is the ones still waiting, for the map's marks.
+  let sent = [];
+  const SENT_MS = 5 * 60000;
   // ui.admin reads as "acting as admin": an admin who also signed in from /war can switch to playing (ui.play),
   // which hides everything admin and shows the map as players see it, with the player's send and buy.
   const PLAY = "fw-play";
@@ -80,7 +84,15 @@
       used.add(k); return false;
     });
     setPending(left);
-    return { moves: [...saved, ...left], waiting: left.length };
+    sent = sent.filter((x) => Date.now() - Date.parse(x.at) < SENT_MS);
+    const mine = sent.filter((x) => {
+      const k = saved.findIndex((m, i) => !used.has(i) && m[0] === "send" && m[2]?.by === x.by && m[2]?.node === x.node && m[2]?.n === x.n && Date.parse(m[1]) >= Date.parse(x.at) - 10000);
+      if (k < 0) return true;
+      used.add(k); return false;
+    });
+    sent = mine;
+    ui.onWay = mine;
+    return { moves: [...saved, ...left, ...mine.map((x) => ["send", x.at, { node: x.node, n: x.n, by: x.by }])], waiting: left.length };
   }
   // live: carry on from the saved snapshot; rewound: replay the war up to the picked time
   function state() {
@@ -225,18 +237,39 @@
     throw new Error("CCN didn't answer, so the bot may be offline. Send from /war in the Discord instead.");
   }
   let meAt = 0;
+  // the newest move time the page has: CCN answers with what's been posted since, so a signed-in page
+  // keeps up through CCN instead of GitHub (which allows a visitor 60 reads an hour)
+  const newest = () => Math.max(cutOf(), ...(freshFor === file?.at ? fresh : []).map((m) => Date.parse(m[1])));
   async function refreshMe(force = false) {
     if (!me()) { ui.player = null; return; }
-    if (!force && Date.now() - meAt < 120000) return;
+    if (!force && Date.now() - meAt < 60000) return;
     meAt = Date.now();
-    try { ui.player = await ccn("me"); ui.playerErr = ""; } catch (e) { ui.player = null; ui.playerErr = e.message; }
+    const after = file?.issue && Number.isFinite(cutOf()) ? newest() : null;
+    try {
+      const a = await ccn("me", after == null ? {} : { after });
+      ui.player = a; ui.playerErr = "";
+      if (Array.isArray(a.moves) && after != null && after === newest()) {
+        if (freshFor !== file.at) { fresh = []; freshFor = file.at; }
+        fresh = [...fresh, ...a.moves.filter((m) => Array.isArray(m) && Date.parse(m[1]) > after)];
+        freshAt = Date.now();
+      } else if (a.more) { freshAt = 0; await loadFresh(); }
+    } catch (e) { ui.player = null; ui.playerErr = e.message; }
   }
+  const myId = () => { try { return String(JSON.parse(urlText(String(me()?.pass).split(".")[0])).u); } catch { return null; } };
   async function playerAct(op, body) {
     if (ui.busy) return;
     ui.busy = true; say("Sending…", true);
-    try { const r = await ccn(op, body); ui.busy = false; say(r.text, r.ok); } catch (e) { ui.busy = false; say(e.message); }
+    let ok = false;
+    try { const r = await ccn(op, body); ok = r.ok; ui.busy = false; say(r.text, r.ok); } catch (e) { ui.busy = false; say(e.message); }
+    if (ok && op === "send") {
+      sent.push({ node: body.node, n: body.n, by: myId(), at: new Date().toISOString() });
+      if (ui.player) ui.player.pool = Math.max(0, ui.player.pool - body.n);
+      render();
+      // CCN posts it a few seconds later; pick up the real move then (and a little later, in case GitHub was slow)
+      for (const ms of [7000, 20000, 45000]) setTimeout(async () => { if (ui.onWay?.length) { await refreshMe(true); render(); } }, ms);
+      return;
+    }
     await refreshMe(true); render();
-    setTimeout(() => load().then(render), 75000); // CCN posts within a minute; look for it after that
   }
   const signedIn = () => Boolean(me() && ui.player?.allowed && !ui.player.closed);
   function playerPanel() {
@@ -615,6 +648,7 @@
     const marks = [
       ...ids.filter((i) => s.atk[i] > 0 && !orderAt(i)).map((i) => mark(i, fc(s.af[i]), "2 3", "ping", `⚔ ${s.atk[i]} · ${Math.ceil(s.hp[i])} HP`)),
       ...ids.filter((i) => (rate(i) > 0 || s.hp[i] < 100) && !orderAt(i) && !s.atk[i]).map((i) => mark(i, colOf(i), "6 5", rate(i) > 0 ? "ping" : "", `${Math.ceil(s.hp[i])} HP`)),
+      ...(ui.onWay ?? []).map((x) => { const i = W.nodeOf(x.node); return i == null ? "" : mark(i, OURS, "3 4", "ping", `+${x.n} ON THE WAY`); }),
       ...ui.plan.map((p) => { const i = W.nodeOf(p.node); return i == null ? "" : mark(i, p.type === "place" ? fc(p.front) : RED, "3 4", "", `${p.type === "place" ? "+" : "−"}${p.n} READY`); }),
       ...(ui.admin && ui.rewind == null ? (s.queue ?? []).flatMap((q) => q.moves.filter((m) => m[0] === "place").map((m) => { const i = W.nodeOf(m[1].node); return i == null ? "" : mark(i, fc(m[1].front), "1 4", "", `⏱ +${m[1].n} ${new Date(q.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`); })) : []),
       ...open.map((o) => mark(o.node, "#fff", "", "ping", `${o.kind === "take" ? "▲ TAKE" : "■ HOLD"}${s.hp[o.node] < 100 ? ` ${Math.ceil(s.hp[o.node])}` : ""}`))
@@ -932,7 +966,7 @@
     timer = setInterval(async () => {
       if (!/^#war(\/.*)?$/.test(location.hash) || document.hidden) return;
       if (++n % 2 === 0 || pending().length) await load();
-      await refreshMe(); // at most every 2 minutes, for the free pool and the cooldown
+      await refreshMe(); // at most once a minute: the free pool, the cooldown and new moves
       if (!box.contains(document.activeElement) || document.activeElement === document.body) render();
     }, 30000);
   }
