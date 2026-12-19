@@ -207,7 +207,7 @@
       ["The map", "Core Systems is in the centre. Green nodes are ours. Coloured ones belong to an enemy front, and each front attacks from its own side. The numbers over a node are enemy troops sitting on it."],
       ["How we lose ground", `Enemy troops on one of our nodes drain it by ${W.DRAIN} HP an hour each. At 0 HP the enemy takes it. Our nodes don't heal on their own.`],
       ["Earn troops", `Everyone shares one troop pool. Check-ins add ${e.checkin}, finished orders add ${e.order}, and each chat message adds ${e.chat}. Bought troops go in the pool too.`],
-      ["Send troops", "Troops are sent from the Discord: type /war there and use its buttons. Tap a node here first to see what it needs. The map updates a few minutes later."],
+      ["Send troops", "In the Discord, type /war and press Send troops. Pick a node from the list (most urgent first) and the amount it needs is filled in for you. The map updates a few minutes later."],
       ["What a send does", `Each troop first knocks one enemy troop off the node, back to their bank. The rest hit an enemy node for ${W.HIT} HP each, or repair one of ours by ${W.HIT}. Anything not needed goes back in the pool.`],
       ["Where you can send", "To an enemy node that touches our ground, or to one of ours that is under attack or hurt. Nodes must touch: you can't jump over enemy ground."],
       ["Taking a node", `Knock an enemy node to 0 HP and it's ours. Enemy nodes heal ${W.REGEN} HP an hour while their troops sit on them, so hit fast. The "Right now" box tells you what matters most.`],
@@ -360,7 +360,7 @@
         <div class="stat"><p class="k">Status</p><p class="v sm">${status}</p></div>
         <div class="stat"><p class="k">Major order</p><p class="v sm">${orderAt(sel) ? (orderAt(sel).kind === "take" ? "Take" : "Hold") : "—"}</p></div></div>
       <p class="fw-hint">${esc(hint)}</p>${A ? "" : msgLine()}${picker}<div class="row">${acts}</div>
-      ${!A && canSend ? `<p class="k">Type /war in the Discord and send troops at ${esc(N[sel].name)} with its buttons. It shows up here a few minutes later. The pool has ${s.troops} troops${s.troops < need(sel) && s.own[sel] === "f" ? `; taking it needs ${need(sel)}` : ""}.</p>` : ""}
+      ${!A && canSend ? `<p class="k">In the Discord, type /war, press Send troops and pick ${esc(N[sel].name)} from the list. It shows up here a few minutes later. The pool has ${s.troops} troops${s.troops < need(sel) && s.own[sel] === "f" ? `; taking it needs ${need(sel)}` : ""}.</p>` : ""}
     </section>`;
   }
 
