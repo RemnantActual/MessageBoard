@@ -1,4 +1,4 @@
-# Every hour, and whenever a post changes: save the board's posts and move the war on.
+# Every hour, whenever a post changes, and whenever a war move comes in (a comment on "War moves"): save the board's posts and move the war on.
 # See scripts/tick.js. Needs Settings -> Actions -> General -> Workflow permissions: Read and write.
 name: Tick
 on:
@@ -6,6 +6,8 @@ on:
     - cron: "17 * * * *"
   issues:
     types: [opened, edited, closed, reopened, deleted]
+  issue_comment:
+    types: [created]
   workflow_dispatch:
 permissions:
   contents: write

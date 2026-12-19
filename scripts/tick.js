@@ -7,6 +7,7 @@
 const fs = require("fs");
 const path = require("path");
 const { startWar, advance, view } = require("../war/sim");
+const Front = require("../war/front");
 
 const REPO = process.env.GITHUB_REPOSITORY || "RemnantActual/MessageBoard";
 const AUTHOR = "RemnantActual";
@@ -54,11 +55,43 @@ function save(file, data) {
   fs.writeFileSync(target, JSON.stringify(data));
 }
 
+// The front-lines war (war/front.js). Its moves are comments on the open "War moves" issue, one move
+// per line: ["place", {"node": "G-01", "front": "a", "n": 40}]. Only comments by AUTHOR count, and each
+// move's time is when GitHub received the comment, so nobody can backdate a move.
+const MOVES = /^War moves$/i;
+async function moveComments(issue) {
+  const all = [];
+  for (let page = 1; page <= 100; page++) {
+    const res = await fetch(`https://api.github.com/repos/${REPO}/issues/${issue}/comments?per_page=100&page=${page}`, {
+      headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${process.env.GITHUB_TOKEN}`, "User-Agent": "outer-heaven-tick" }
+    });
+    if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+    const batch = await res.json();
+    all.push(...batch);
+    if (batch.length < 100) break;
+  }
+  return all.filter((c) => c.user?.login === AUTHOR);
+}
+function movesFrom(comments) {
+  return comments.flatMap((c) => (c.body ?? "").split("\n").map((l) => l.trim()).filter((l) => l.startsWith("[")).map((l) => {
+    try { const [type, data] = JSON.parse(l); return typeof type === "string" ? [type, c.created_at, data ?? {}] : null; } catch { return null; }
+  }).filter(Boolean));
+}
+async function frontWar(list, now) {
+  const issue = list.find((i) => MOVES.test(i.title.trim()));
+  if (!issue) return console.log("No War moves issue.");
+  const state = Front.replay(movesFrom(await moveComments(issue.number)), now);
+  if (!state) return console.log("No front war has been started.");
+  save("data/front-war.json", Front.view(state));
+  console.log(`Front war: ${state.war}, ${state.hours} hours run, ${state.rejected.length} moves refused`);
+}
+
 async function main() {
   const now = Date.now();
   const list = await issues();
   const keep = (i) => ({ number: i.number, title: i.title, body: i.body, body_html: i.body_html, created_at: i.created_at, user: { login: i.user.login } });
-  save("data/board.json", { at: new Date(now).toISOString(), issues: list.filter((i) => !WAR.test(i.title)).map(keep) });
+  save("data/board.json", { at: new Date(now).toISOString(), issues: list.filter((i) => !WAR.test(i.title) && !MOVES.test(i.title.trim())).map(keep) });
+  await frontWar(list, now);
 
   // The war: the latest "start" line opens a war; everything after it belongs to that war.
   const log = warLog(list);
