@@ -20,7 +20,8 @@
 //   ["troops", t, { node, n }]                        admin, edit board: add (or remove, n < 0) troops
 //   ["hp", t, { node, hp }]                           admin, edit board: set a node's health
 //   ["pool", t, { n }]  ["bank", t, { front, n }]     admin: add to (or take from) the pool or a bank
-//   ["front", t, { id, name?, color?, dir?, span?, on? }]   admin: add a front or change one
+//   ["front", t, { id, name?, color?, dir?, span?, on?, shield? }]   admin: add a front or change one;
+//                                                     shield: players can't attack its nodes (they can still clear their own)
 //   ["unfront", t, { id }]                            admin: remove a front for good
 //   ["say", t, { text }]                              admin: a line in the war log
 // node is a node's name, like "G-01", or "Core Systems".
@@ -111,7 +112,8 @@
   const rate = (s, i) => (s.own[i] === "u" ? s.them[i] * DRAIN : 0);
   const heals = (s, i) => s.own[i] === "f" && s.them[i] > 0 && !s.atk[i];
   // where players can send: an enemy node next to ours, or one of ours that is under attack or hurt
-  const canSend = (s, i) => i != null && (touching(s, i) || (s.own[i] === "u" && (s.them[i] > 0 || s.hp[i] < 100)));
+  const shielded = (s, i) => s.own[i] === "f" && frontById(s, s.of[i])?.shield === true;
+  const canSend = (s, i) => i != null && ((touching(s, i) && !shielded(s, i)) || (s.own[i] === "u" && (s.them[i] > 0 || s.hp[i] < 100)));
   // which fronts can put troops on a node: an enemy node's owner; for a player node, any front next to it,
   // and on the outer edge the front whose region it is (any front, in the gaps between regions)
   const frontsFor = (s, i) => {
@@ -146,7 +148,7 @@
       id: String(f.id), name: String(f.name ?? "Front").slice(0, 28) || "Front",
       color: /^#[0-9a-f]{6}$/i.test(f.color ?? "") ? f.color.toLowerCase() : PALETTE[0],
       dir: (((Math.round(Number(f.dir) || 0)) % 360) + 360) % 360,
-      span: Math.min(150, Math.max(30, Math.round(Number(f.span) || 90))), on: f.on !== false
+      span: Math.min(150, Math.max(30, Math.round(Number(f.span) || 90))), on: f.on !== false, shield: f.shield === true
     };
   }
   function settle(s, i, kind, state, text) {
@@ -249,6 +251,7 @@
       }
       case "send": {
         if (!(n >= 1)) return "Send at least 1 troop.";
+        if (shielded(s, i)) return `${N[i].name} belongs to ${name(s, s.of[i])}, which can't be attacked.`;
         if (!canSend(s, i)) return `${N[i].name} can't be reached from our lines.`;
         if (s.troops < n) return `The pool has only ${s.troops} troops.`;
         s.troops -= n;
@@ -326,6 +329,7 @@
         const had = frontById(s, d.id);
         const next = cleanFront({ ...(had || { name: `Front ${s.fronts.length + 1}`, color: PALETTE[s.fronts.length % PALETTE.length], dir: 0, span: 90 }), ...d, on: "on" in d ? d.on : had ? had.on : true });
         if (!next) return "A front needs an id of letters and numbers.";
+        if (had && "shield" in d && !!had.shield !== next.shield) say(s, "war", next.shield ? `${next.name} can't be attacked by players now.` : `Players can attack ${next.name} again.`);
         if (!had) { s.fronts.push(next); s.total[next.id] = Math.round(FRONT_TROOPS * LEVEL[s.level]); say(s, "war", `${next.name} joined the war.`); return; }
         if (had.on && !next.on) { const k = setFrontOff(s, had.id); say(s, "war", k ? `${had.name} left the war. ${k === 1 ? "Its node" : `Its ${k} nodes`} went back to the players.` : `${had.name} left the war.`); }
         else if (!had.on && next.on) say(s, "war", `${next.name} joined the war.`);
@@ -377,5 +381,5 @@
     };
   }
 
-  return { HOUR, LEVEL, FRONT_TROOPS, EARN, DRAIN, HIT, REGEN, BATTLE, attackersFor, PALETTE, GRAPH, P, angDiff, nodeOf, regionOf, spare, canSend, frontsFor, replay, view, blank, apply, runTo };
+  return { HOUR, LEVEL, FRONT_TROOPS, EARN, DRAIN, HIT, REGEN, BATTLE, attackersFor, shielded, PALETTE, GRAPH, P, angDiff, nodeOf, regionOf, spare, canSend, frontsFor, replay, view, blank, apply, runTo };
 });

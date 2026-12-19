@@ -269,7 +269,7 @@
   function frontCard(s, v, f) {
     const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"], mine = v.ids.filter((i) => v.reg[i] === f.id).length, id = esc(f.id);
     return `<div class="fw-card" style="--c:${f.color};opacity:${f.on ? 1 : 0.45}">
-      <div class="row"><span class="fw-dot"></span><input class="txt" id="fw-name-${id}" maxlength="28" aria-label="Front name" value="${esc(f.name)}" data-act="rename" data-f="${id}"><button class="btn" data-act="toggle" data-f="${id}" aria-pressed="${f.on}">${f.on ? "On" : "Off"}</button><button class="btn" style="--c:${RED}" data-act="unfront" data-f="${id}" aria-label="Remove ${esc(f.name)}">✕</button></div>
+      <div class="row"><span class="fw-dot"></span><input class="txt" id="fw-name-${id}" maxlength="28" aria-label="Front name" value="${esc(f.name)}" data-act="rename" data-f="${id}"><button class="btn" data-act="toggle" data-f="${id}" aria-pressed="${f.on}">${f.on ? "On" : "Off"}</button><button class="btn" data-act="shield" data-f="${id}" aria-pressed="${f.shield}" title="When on, players can't attack this front's nodes. They can still knock its troops off their own.">${f.shield ? "🛡 Shielded" : "Shield"}</button><button class="btn" style="--c:${RED}" data-act="unfront" data-f="${id}" aria-label="Remove ${esc(f.name)}">✕</button></div>
       <div class="row tight">${W.PALETTE.map((c, k) => `<button class="sw" style="background:${c}" aria-label="${PALETTE_NAMES[k]}" aria-pressed="${c === f.color}" data-act="color" data-f="${id}" data-v="${c}"></button>`).join("")}<label class="wheel" data-on="${!W.PALETTE.includes(f.color)}" title="Any colour" style="--pick:${f.color}"><input type="color" aria-label="Pick any colour" value="${f.color}" data-act="color" data-f="${id}"></label></div>
       <label class="row"><span class="k lab">Direction</span><input type="range" min="0" max="355" step="5" value="${f.dir}" data-act="dir" data-f="${id}"><span class="k val" data-out>${f.dir}° ${dirs[Math.round(f.dir / 45) % 8]}</span></label>
       <label class="row"><span class="k lab">Width</span><input type="range" min="30" max="150" step="5" value="${f.span}" data-act="span" data-f="${id}"><span class="k val" data-out>${f.span}°</span></label>
@@ -299,7 +299,7 @@
     const arcs = FR.map((f) => {
       const lower = Math.cos((f.dir * Math.PI) / 180) < -0.2, R = lower ? 526 : 512, [x0, y0] = P(f.dir - f.span / 2, R), [x1, y1] = P(f.dir + f.span / 2, R);
       const mine = ids.filter((i) => v.reg[i] === f.id), held = mine.filter((i) => s.own[i] === "f").length;
-      return { id: `fw-arc-${f.id}`, color: f.color, label: `${f.name.toUpperCase()} · ${held}/${mine.length}`, d: lower ? `M${f1(x1)} ${f1(y1)}A${R} ${R} 0 0 0 ${f1(x0)} ${f1(y0)}` : `M${f1(x0)} ${f1(y0)}A${R} ${R} 0 0 1 ${f1(x1)} ${f1(y1)}` };
+      return { id: `fw-arc-${f.id}`, color: f.color, label: `${f.shield ? "🛡 " : ""}${f.name.toUpperCase()} · ${held}/${mine.length}`, d: lower ? `M${f1(x1)} ${f1(y1)}A${R} ${R} 0 0 0 ${f1(x0)} ${f1(y0)}` : `M${f1(x0)} ${f1(y0)}A${R} ${R} 0 0 1 ${f1(x1)} ${f1(y1)}` };
     });
     const wedges = FR.map((f) => { const r = RIM - 4, [x0, y0] = P(f.dir - f.span / 2, r), [x1, y1] = P(f.dir + f.span / 2, r); return `<path d="M${f1(x0)} ${f1(y0)}A${r} ${r} 0 ${f.span > 180 ? 1 : 0} 1 ${f1(x1)} ${f1(y1)}" fill="none" stroke="${f.color}" stroke-width="5"/>`; }).join("");
     const terr = [["u", OURS], ...FR.map((f) => [f.id, f.color])].map(([k, c]) => `<g filter="url(#fw-terr)" fill="${c}">${ids.filter((i) => (k === "u" ? s.own[i] === "u" : s.of[i] === k)).map((i) => `<circle cx="${f1(N[i].x)}" cy="${f1(N[i].y)}" r="38"/>`).join("")}</g>`).join("");
@@ -373,7 +373,7 @@
         : own === "u" ? (fronts.length ? `Open to ${fronts.map(fn).join(", ")}${ADJ[sel].some((j) => s.own[j] === "f") ? "" : " from the map edge"}. Troops you move here wear it down ${W.DRAIN} HP/h each.` : "Behind player lines. Take a node next to it first, or come in from the outer edge.")
           : `Players need ${need(sel)} troops to take it. Troops here soak up their hits${heals(sel) ? ` and heal it ${W.REGEN} HP/h` : ""}.${siege ? ` ${siege}` : fronts.length > 1 ? ` ${fronts.slice(1).map(fn).join(", ")} can attack it from next door.` : ""}`)
       : own === "u" ? (s.them[sel] ? "Send troops to knock theirs off; the rest repair it." : s.hp[sel] < 100 ? "Send troops to repair it." : border(sel) ? "Ours, on the front line." : "Ours, safe behind our lines.")
-        : s.atk[sel] > 0 ? `Two enemy fronts are fighting over it.${touching(sel) ? ` Send ${need(sel)} troops to take it while they're busy.` : ""}` : touching(sel) ? `Send ${need(sel)} troops to take it. Yours push theirs off first, then hit for ${W.HIT} HP each.` : "Behind enemy lines. Take a node next to it first.";
+        : W.shielded(s, sel) ? `${fn(s.of[sel])} is shielded: it can't be attacked right now.` : s.atk[sel] > 0 ? `Two enemy fronts are fighting over it.${touching(sel) ? ` Send ${need(sel)} troops to take it while they're busy.` : ""}` : touching(sel) ? `Send ${need(sel)} troops to take it. Yours push theirs off first, then hit for ${W.HIT} HP each.` : "Behind enemy lines. Take a node next to it first.";
     const canSend = W.canSend(s, sel);
     const max = s.war !== "on" || s.paused ? 0 : A ? (ui.edit ? 0 : Math.max(0, ...fronts.map((f) => W.spare(s, f)), s.them[sel] || 0)) : canSend ? Math.max(s.troops, need(sel)) : 0;
     const amt = Math.max(1, Math.min(ui.amt, max || 1));
@@ -502,6 +502,7 @@
         let k = s.fronts.length + 1; while (s.fronts.some((x) => x.name === `Front ${k}` || x.id === `f${k}`)) k++;
         return move("front", { id: `f${k}`, name: `Front ${k}`, color, dir, span: 90 });
       }
+      case "shield": { const fr = s.fronts.find((x) => x.id === f); return move("front", { id: f, shield: !fr.shield }, fr.shield ? null : `Shield ${fr.name}? Players won't be able to attack its nodes until you turn it off.`); }
       case "toggle": { const fr = s.fronts.find((x) => x.id === f); return move("front", { id: f, on: !fr.on }, fr.on ? `Turn ${fr.name} off? Its nodes go back to the players and its troops leave the map.` : null); }
       case "unfront": { const fr = s.fronts.find((x) => x.id === f); return move("unfront", { id: f }, `Remove ${fr.name} for good?`); }
       case "color": return move("front", { id: f, color: t.dataset.v });

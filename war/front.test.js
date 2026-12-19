@@ -64,3 +64,12 @@ console.log('ALL OK (send)');
   assert.equal(W.attackersFor(go([["place",at(0),{node:B,front:"a",n:5}]],0),b).join(),"a");
 }
 console.log('ALL OK (battle)');
+// a shielded front's nodes can't be attacked by players; their own nodes can still be cleared
+{ const fr=[{id:"a",name:"Reds"},{id:"b",name:"Blues"}], g=W.GRAPH, e=g.nodes.findIndex((n)=>n.name==="G-01"), ours=g.adj[e].find((j)=>j!==g.hq);
+  const base=[["start",at(0),{fronts:fr}],["pool",at(0),{n:100}],["own",at(0),{node:"G-01",front:"b"}],["troops",at(0),{node:g.nodes[ours].name,front:"b",n:5}],["front",at(0),{id:"b",shield:true}]];
+  let s=W.replay([...base,["send",at(0),{node:"G-01",n:10}]],T0+60e3);
+  assert.equal(s.troops,100); assert.match(s.rejected[0].why,/can't be attacked/); assert.equal(W.view(s).nodes[e].send,false); assert.match(s.feed[0].text+s.feed[1].text,/can't be attacked by players now/);
+  s=W.replay([...base,["send",at(0),{node:g.nodes[ours].name,n:5}]],T0+60e3); assert.equal(s.them[ours],0); assert.equal(s.troops,95);
+  s=W.replay([...base,["front",at(0),{id:"b",shield:false}],["send",at(0),{node:"G-01",n:10}]],T0+60e3); assert.equal(s.troops,90);
+}
+console.log('ALL OK (shield)');
