@@ -3,7 +3,7 @@
 // the map is always what the rules say. Admin moves are posted as comments on the "War moves" issue
 // with the admin's own GitHub key (kept only in this browser); scripts/tick.js then saves them for everyone.
 // Until a move shows up in the saved file, this browser shows it as pending.
-// Players send troops in Discord through CCN: the Send button here copies the command for them.
+// Players send troops in Discord through CCN's /war and its buttons; this page only points them there.
 // Admin passwords: an admin signed in with the key can lock that key with a password ("lock" lines on the
 // War moves issue, saved to data/front-locks.json). Typing the password unlocks the key in the browser.
 // Anyone with a password can do whatever the key can, and a removed password still opens old copies:
@@ -12,7 +12,7 @@
   "use strict";
   const W = window.FrontWar;
   const REPO = "RemnantActual/MessageBoard", ADMIN = "RemnantActual", MOVES_TITLE = "War moves";
-  const DISCORD_URL = "https://discord.gg/By6V7quSFK"; // where players send troops (CCN's /send)
+  const DISCORD_URL = "https://discord.gg/By6V7quSFK"; // where players send troops (CCN's /war)
   const KEY = "fw-key", PENDING = "fw-pending", WHO = "fw-who", PLAN = "fw-plan";
   const ITER = 600000; // PBKDF2 rounds: slows down guessing a password from its public locked copy
   const N = W.GRAPH.nodes, ADJ = W.GRAPH.adj, HQ = W.GRAPH.hq, P = W.P;
@@ -207,7 +207,7 @@
       ["The map", "Core Systems is in the centre. Green nodes are ours. Coloured ones belong to an enemy front, and each front attacks from its own side. The numbers over a node are enemy troops sitting on it."],
       ["How we lose ground", `Enemy troops on one of our nodes drain it by ${W.DRAIN} HP an hour each. At 0 HP the enemy takes it. Our nodes don't heal on their own.`],
       ["Earn troops", `Everyone shares one troop pool. Check-ins add ${e.checkin}, finished orders add ${e.order}, and each chat message adds ${e.chat}. Bought troops go in the pool too.`],
-      ["Send troops", "Tap a node, pick how many, and press Copy send command. Paste it in the Discord (it looks like /send G-01 50). The map updates a few minutes later."],
+      ["Send troops", "Troops are sent from the Discord: type /war there and use its buttons. Tap a node here first to see what it needs. The map updates a few minutes later."],
       ["What a send does", `Each troop first knocks one enemy troop off the node, back to their bank. The rest hit an enemy node for ${W.HIT} HP each, or repair one of ours by ${W.HIT}. Anything not needed goes back in the pool.`],
       ["Where you can send", "To an enemy node that touches our ground, or to one of ours that is under attack or hurt. Nodes must touch: you can't jump over enemy ground."],
       ["Taking a node", `Knock an enemy node to 0 HP and it's ours. Enemy nodes heal ${W.REGEN} HP an hour while their troops sit on them, so hit fast. The "Right now" box tells you what matters most.`],
@@ -349,10 +349,10 @@
           + btn(`+ Ready ${all.length > 1 ? `${esc(fn(f))} ` : ""}<span data-amt>${amt}</span>`, all.length > 1 ? fc(f) : RED, "readyplace", ` data-f="${esc(f)}"`)).join("")
         + (s.them[sel] ? btn(`Pull <span data-amt>${amt}</span> off`, RED, "pull") + btn(`+ Ready pull <span data-amt>${amt}</span>`, RED, "readypull") : "");
     } else if (!A && canSend && max) {
-      acts = btn(`Copy send command: /send ${N[sel].name} <span data-amt>${amt}</span>`, OURS, "copy") + (DISCORD_URL ? `<a class="btn" href="${esc(DISCORD_URL)}" target="_blank" rel="noopener">Open Discord</a>` : "");
+      acts = DISCORD_URL ? `<a class="btn solid" style="--c:${OURS}" href="${esc(DISCORD_URL)}" target="_blank" rel="noopener"><span>Send from Discord</span></a>` : "";
     }
     if (A && s.war === "on") acts += btn(orderAt(sel) ? "Take off major order" : own === "f" ? "Add to major order: take" : "Add to major order: hold", "#fff", "order");
-    const picker = max ? `<div class="row fw-amt" style="--c:${A ? RED : OURS}"><span class="k">Troops</span><input type="range" min="1" max="${max}" step="1" value="${amt}" data-act="amt" aria-label="How many troops"><input class="num" type="number" min="1" max="${max}" value="${amt}" data-act="amt" aria-label="How many troops"><span class="k">${A ? `of ${max}` : `pool ${s.troops}`}</span>${[10, 50, 100].filter((n) => n < max).map((n) => `<button class="btn" data-act="setamt" data-n="${n}">${n}</button>`).join("")}${!A ? `<button class="btn" data-act="setamt" data-n="${need(sel)}">Enough</button>` : `<button class="btn" data-act="setamt" data-n="${max}">All</button>`}</div>` : "";
+    const picker = A && max ? `<div class="row fw-amt" style="--c:${A ? RED : OURS}"><span class="k">Troops</span><input type="range" min="1" max="${max}" step="1" value="${amt}" data-act="amt" aria-label="How many troops"><input class="num" type="number" min="1" max="${max}" value="${amt}" data-act="amt" aria-label="How many troops"><span class="k">${A ? `of ${max}` : `pool ${s.troops}`}</span>${[10, 50, 100].filter((n) => n < max).map((n) => `<button class="btn" data-act="setamt" data-n="${n}">${n}</button>`).join("")}${!A ? `<button class="btn" data-act="setamt" data-n="${need(sel)}">Enough</button>` : `<button class="btn" data-act="setamt" data-n="${max}">All</button>`}</div>` : "";
     return `<section class="hud pad fw-sel" style="--hl:${color}">
       <div class="row sb"><div><p class="k slash">Selected node</p><h3 class="h">${esc(N[sel].name)}</h3></div><span class="tag" style="color:${color}">${own === "f" ? esc(fn(s.of[sel])) : A ? "Players" : "Ours"}</span></div>
       <div class="stats"><div class="stat"><p class="k">Health</p><p class="v">${Math.ceil(s.hp[sel])}</p><div class="seg thin" style="--c:${hpC}"><i style="width:${s.hp[sel]}%"></i></div></div>
@@ -360,7 +360,7 @@
         <div class="stat"><p class="k">Status</p><p class="v sm">${status}</p></div>
         <div class="stat"><p class="k">Major order</p><p class="v sm">${orderAt(sel) ? (orderAt(sel).kind === "take" ? "Take" : "Hold") : "—"}</p></div></div>
       <p class="fw-hint">${esc(hint)}</p>${A ? "" : msgLine()}${picker}<div class="row">${acts}</div>
-      ${!A && canSend ? `<p class="k">Players send troops in Discord. Paste the command there; it shows up here a few minutes later.${s.troops < amt ? ` The pool has ${s.troops} now, so it will be refused until it fills.` : ""}</p>` : ""}
+      ${!A && canSend ? `<p class="k">Type /war in the Discord and send troops at ${esc(N[sel].name)} with its buttons. It shows up here a few minutes later. The pool has ${s.troops} troops${s.troops < need(sel) && s.own[sel] === "f" ? `; taking it needs ${need(sel)}` : ""}.</p>` : ""}
     </section>`;
   }
 
@@ -450,11 +450,6 @@
       case "place": return move("place", { node, front: f, n: Math.min(amt(), W.spare(s, f)) });
       case "pull": return move("pull", { node, n: Math.min(amt(), s.them[ui.pick]) });
       case "order": return move("order", { node });
-      case "copy": {
-        const cmd = `/send ${node} ${amt()}`;
-        (navigator.clipboard?.writeText(cmd) ?? Promise.reject()).then(() => say(`Copied “${cmd}”. Paste it in Discord.`, true), () => say(`Type this in Discord: ${cmd}`, true));
-        return;
-      }
     }
   }
   function onInput(e) {
