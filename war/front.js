@@ -318,7 +318,8 @@
       war: s.war, paused: s.paused, started: new Date(s.started).toISOString(), at: new Date(s.now).toISOString(), nextHour: new Date(s.nextHour).toISOString(),
       level: s.level, hours: s.hours, troops: s.troops, fronts: s.fronts,
       banks: Object.fromEntries(s.fronts.map((f) => [f.id, { total: s.total[f.id], spare: spare(s, f.id) }])),
-      nodes: N.map((n, i) => ({ name: n.name, own: s.own[i] === "f" ? s.of[i] : "us", hp: s.hp[i], them: s.them[i], tf: s.tf[i] })),
+      // send: players can send troops there now; need: troops to take it (theirs) or clear and fully repair it (ours)
+      nodes: N.map((n, i) => ({ name: n.name, own: s.own[i] === "f" ? s.of[i] : "us", hp: s.hp[i], them: s.them[i], tf: s.tf[i], send: canSend(s, i), need: s.them[i] + Math.ceil((s.own[i] === "f" ? s.hp[i] : 100 - s.hp[i]) / HIT) })),
       orders: s.orders.map((o) => ({ node: N[o.node].name, kind: o.kind, state: o.state })), openOrders: open.length,
       feed: s.feed.map((f) => ({ ...f, at: new Date(f.at).toISOString() })), rejected: s.rejected.map((r) => ({ ...r, at: new Date(r.at).toISOString() })),
       stats: s.stats

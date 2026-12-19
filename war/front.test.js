@@ -36,3 +36,9 @@ s=W.replay([["start",at(0)],["earn",at(1),{kind:"checkin"}],["earn",at(5),{kind:
 // view is JSON-able and small
 const v=JSON.stringify(W.view(s)); console.log('view bytes',v.length);
 console.log('ALL OK');
+// view says where players can send and how many it takes
+{ const g=W.GRAPH, e=g.nodes.findIndex((n)=>n.name==="G-01"), nb=g.adj[e].find((j)=>j!==g.hq);
+  const r=W.replay([["start",at(0)],["own",at(0),{node:"G-01",front:"a"}],["hp",at(0),{node:"G-01",hp:50}],["troops",at(0),{node:"G-01",n:4}]],T0+30*60e3), vw=W.view(r);
+  assert.equal(vw.nodes[e].send,true); assert.equal(vw.nodes[e].need,4+20); assert.equal(vw.nodes[g.hq].send,false); assert.equal(vw.nodes[nb].need,0);
+  console.log('send/need', vw.nodes[e], vw.nodes.filter((n)=>n.send).length); }
+console.log('ALL OK (send)');
