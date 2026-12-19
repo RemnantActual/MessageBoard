@@ -1,0 +1,382 @@
+// The War tab: draws the front-lines war and, for the admin, makes moves.
+// The page replays data/front-moves.json with war/front.js (loaded first), so the clock is live and
+// the map is always what the rules say. Admin moves are posted as comments on the "War moves" issue
+// with the admin's own GitHub key (kept only in this browser); scripts/tick.js then saves them for everyone.
+// Until a move shows up in the saved file, this browser shows it as pending.
+// Players send troops in Discord through CCN: the Send button here copies the command for them.
+(function () {
+  "use strict";
+  const W = window.FrontWar;
+  const REPO = "RemnantActual/MessageBoard", ADMIN = "RemnantActual", MOVES_TITLE = "War moves";
+  const DISCORD_URL = "https://discord.gg/By6V7quSFK"; // where players send troops (CCN's /send)
+  const KEY = "fw-key", PENDING = "fw-pending";
+  const N = W.GRAPH.nodes, ADJ = W.GRAPH.adj, HQ = W.GRAPH.hq, P = W.P;
+  const OURS = "#4ef08a", RED = "#ff6b6b", EDIT = "#ffd27a", GREY = "#8e9b96";
+  const PALETTE_NAMES = ["Amber", "Red", "Violet", "Cyan", "Magenta", "Yellow", "Orange", "Steel"];
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const f1 = (n) => Math.round(n * 10) / 10;
+  const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* storage blocked */ } } };
+
+  // ---- data ----
+  let file = null, box = null, timer = 0;
+  const ui = { pick: null, amt: 25, edit: false, msg: "", msgOk: false, admin: false, login: null, signing: false, busy: false, level: "Normal" };
+  const pending = () => { try { return JSON.parse(store.get(PENDING) || "[]"); } catch { return []; } };
+  const setPending = (list) => store.set(PENDING, list.length ? JSON.stringify(list) : null);
+  const same = (a, b) => a[0] === b[0] && JSON.stringify(a[2] ?? {}) === JSON.stringify(b[2] ?? {});
+  function allMoves() {
+    const saved = file?.moves ?? [];
+    // a pending move is done once the saved file has the same move from about when it was sent
+    const left = pending().filter((p) => Date.now() - Date.parse(p[1]) < 30 * 60000 && !saved.some((m) => same(m, p) && Math.abs(Date.parse(m[1]) - Date.parse(p[1])) < 10 * 60000));
+    setPending(left);
+    return { moves: [...saved, ...left], waiting: left.length };
+  }
+  function state() { const { moves, waiting } = allMoves(); return { s: W.replay(moves, Date.now()), waiting }; }
+
+  async function load() {
+    try {
+      const res = await fetch("data/front-moves.json", { cache: "no-cache" });
+      if (res.ok) file = await res.json();
+      else if (res.status === 404) file = file ?? { moves: [], issue: null };
+    } catch { /* offline: keep what we have */ }
+  }
+
+  // ---- GitHub, admin only ----
+  const key = () => store.get(KEY);
+  async function gh(path, opts = {}) {
+    const res = await fetch(`https://api.github.com${path}`, { ...opts, headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${key()}`, ...(opts.body ? { "Content-Type": "application/json" } : {}) } });
+    if (!res.ok) throw new Error(res.status === 401 ? "GitHub didn't accept the key." : res.status === 403 || res.status === 404 ? "The key can't write issues on the board's repo." : `GitHub answered ${res.status}.`);
+    return res.status === 204 ? null : res.json();
+  }
+  async function checkKey() {
+    if (!key()) { ui.admin = false; ui.login = null; return; }
+    try { const me = await gh("/user"); ui.login = me.login; ui.admin = me.login === ADMIN; if (!ui.admin) ui.msg = `Signed in as ${me.login}, which isn't an admin. Only ${ADMIN}'s moves count.`; }
+    catch (e) { ui.admin = false; ui.msg = e.message; }
+  }
+  async function movesIssue() {
+    file = file ?? { moves: [], issue: null };
+    if (file.issue) return file.issue;
+    const open = await gh(`/repos/${REPO}/issues?state=open&creator=${ADMIN}&per_page=100`);
+    const found = open.find((i) => i.title.trim() === MOVES_TITLE);
+    if (found) return (file.issue = found.number);
+    const made = await gh(`/repos/${REPO}/issues`, { method: "POST", body: JSON.stringify({ title: MOVES_TITLE, body: "The war's moves, one per comment, posted from the War tab. Don't edit or delete these: the war is replayed from them." }) });
+    return (file.issue = made.number);
+  }
+  // check a move against the rules here first, then post it
+  async function move(type, data = {}, sure) {
+    if (!ui.admin || ui.busy) return;
+    const { s } = state(), test = structuredClone(s);
+    if (type !== "start") {
+      if (!test) return say("Start a war first.");
+      const why = W.apply(test, [type, new Date().toISOString(), data]);
+      if (why) return say(why);
+    }
+    if (sure && !confirm(sure)) return;
+    ui.busy = true; say("Sending…", true);
+    try {
+      const n = await movesIssue();
+      const c = await gh(`/repos/${REPO}/issues/${n}/comments`, { method: "POST", body: JSON.stringify({ body: JSON.stringify([type, data]) }) });
+      setPending([...pending(), [type, c.created_at, data]]);
+      say("Sent. Everyone sees it in a few minutes, once GitHub has saved it.", true);
+    } catch (e) { say(e.message); }
+    ui.busy = false; render();
+  }
+  function say(text, ok = false) { ui.msg = text; ui.msgOk = ok; render(); }
+
+  // ---- drawing ----
+  const hexPath = (x, y, r) => `M${Array.from({ length: 6 }, (_, k) => { const a = (Math.PI / 3) * k + Math.PI / 6; return `${f1(x + Math.cos(a) * r)} ${f1(y + Math.sin(a) * r)}`; }).join("L")}Z`;
+  const LOGO = `<symbol id="fw-logo" viewBox="0 0 200 200" fill="none" stroke="currentColor" stroke-linejoin="round"><defs><pattern id="fw-mesh" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><path d="M0 0H6M0 0V6" stroke="currentColor" stroke-width=".8" stroke-opacity=".55"/></pattern><clipPath id="fw-core"><path d="M100 48L115.3 63L136.8 63.2L137 84.7L152 100L137 115.3L136.8 136.8L115.3 137L100 152L84.7 137L63.2 136.8L63 115.3L48 100L63 84.7L63.2 63.2L84.7 63Z"/></clipPath></defs><circle cx="100" cy="100" r="74" stroke-width="3"/><circle cx="100" cy="100" r="67" stroke-width="1.5" stroke-opacity=".7"/><circle cx="100" cy="100" r="80" stroke-width="1" stroke-opacity=".45" stroke-dasharray="2 5"/><path d="M129.1 29.8L129.1 36.3L125.6 38.1L124.5 34.4ZM170.2 70.9L165.6 75.5L161.9 74.4L163.7 70.9ZM170.2 129.1L163.7 129.1L161.9 125.6L165.6 124.5ZM129.1 170.2L124.5 165.6L125.6 161.9L129.1 163.7ZM70.9 170.2L70.9 163.7L74.4 161.9L75.5 165.6ZM29.8 129.1L34.4 124.5L38.1 125.6L36.3 129.1ZM29.8 70.9L36.3 70.9L38.1 74.4L34.4 75.5ZM70.9 29.8L75.5 34.4L74.4 38.1L70.9 36.3Z" fill="currentColor" fill-opacity=".35" stroke-width="1.2"/><path d="M159.4 40.6L140.7 64.3L133.9 66.1L135.7 59.3ZM159.4 159.4L135.7 140.7L133.9 133.9L140.7 135.7ZM40.6 159.4L59.3 135.7L66.1 133.9L64.3 140.7ZM40.6 40.6L64.3 59.3L66.1 66.1L59.3 64.3Z" fill="currentColor" fill-opacity=".3" stroke-width="1.6"/><path d="M100 2L104.5 44L100 52L95.5 44ZM198 100L156 104.5L148 100L156 95.5ZM100 198L95.5 156L100 148L104.5 156ZM2 100L44 95.5L52 100L44 104.5Z" fill="currentColor" fill-opacity=".45" stroke-width="1.8"/><rect width="200" height="200" fill="url(#fw-mesh)" stroke="none" clip-path="url(#fw-core)"/><path d="M63 63L137 63L137 137L63 137ZM100 47.7L152.3 100L100 152.3L47.7 100Z" stroke-width="2.6"/><path d="M100 48L115.3 63L136.8 63.2L137 84.7L152 100L137 115.3L136.8 136.8L115.3 137L100 152L84.7 137L63.2 136.8L63 115.3L48 100L63 84.7L63.2 63.2L84.7 63Z" stroke-width="1.4" stroke-opacity=".8"/><path d="M100 80L100 48M114.1 85.9L136.8 63.2M120 100L152 100M114.1 114.1L136.8 136.8M100 120L100 152M85.9 114.1L63.2 136.8M80 100L48 100M85.9 85.9L63.2 63.2" stroke-width="1.4" stroke-opacity=".7"/><ellipse cx="100" cy="100" rx="22" ry="8" stroke-width="5" stroke-opacity=".9"/><circle cx="100" cy="100" r="11" fill="currentColor" fill-opacity=".25" stroke-width="2.2"/><circle cx="96.5" cy="96.5" r="3" fill="currentColor" stroke="none" fill-opacity=".8"/></symbol>`;
+  const STARS = (() => { let s2 = 3; const r = () => ((s2 = (s2 * 48271) % 2147483647) / 2147483647); return Array.from({ length: 70 }, () => `<circle cx="${f1(r() * 1080 - 40)}" cy="${f1(r() * 1080 - 40)}" r="${f1(0.5 + r() * 1.4)}" fill="#cfe" opacity="${f1(0.15 + r() * 0.5)}"/>`).join(""); })();
+  const RIM = 462;
+  const STATIC = (() => {
+    const rings = W.GRAPH.radii.map((r) => `<circle cx="500" cy="500" r="${r}" stroke-dasharray="2 6"/>`).join("");
+    const ticks = Array.from({ length: 72 }, (_, k) => { const d = k * 5, big = d % 30 === 0, [x1, y1] = P(d, RIM), [x2, y2] = P(d, RIM + (big ? 14 : 7)); return `<line x1="${f1(x1)}" y1="${f1(y1)}" x2="${f1(x2)}" y2="${f1(y2)}" stroke-opacity="${big ? 0.7 : 0.3}" stroke-width="${big ? 2 : 1}"/>`; }).join("");
+    const compass = [["N", 0], ["E", 90], ["S", 180], ["W", 270]].map(([t, d]) => { const [x, y] = P(d, RIM + 26); return `<text x="${f1(x)}" y="${f1(y)}" class="fw-compass">${t}</text>`; }).join("");
+    return { rings, ticks, compass };
+  })();
+
+  function render() {
+    if (!box) return;
+    const focus = document.activeElement?.id;
+    const { s, waiting } = state();
+    const A = ui.admin;
+    if (!s && !A) {
+      box.innerHTML = `<div class="fw"><p class="note">No war is on right now. Stand by.</p>${adminFooter()}</div>`;
+      return;
+    }
+    const v = s ? view(s, A) : null;
+    box.innerHTML = `<div class="fw" style="--acc:${v?.accent ?? OURS}">
+      <header class="fw-head"><div><p class="k slash">Galactic war</p><h2 class="fw-title">The War</h2></div>
+        ${v ? `<div class="row"><p class="k">${esc(v.clock)}</p><p class="k">${A ? "You hold" : "We hold"} <b class="w">${v.hold}</b></p><p class="k" style="--hl:${A ? RED : OURS}">${A ? "Enemy banked" : "Player pool"} <b>${v.pool}</b></p>${waiting ? `<p class="k" style="--hl:${EDIT}"><b>${waiting} move${waiting > 1 ? "s" : ""} sending</b></p>` : ""}</div>` : ""}</header>
+      ${v ? nowBox(v) : `<section class="hud pad"><p class="k slash">Right now</p><h3 class="h">No war running</h3></section>`}
+      ${A ? adminPanel(s, v) : ""}
+      ${v ? mapSvg(s, v) + selPanel(s, v, A) + logPanel(s) : ""}
+      ${adminFooter()}
+    </div>`;
+    if (focus) document.getElementById(focus)?.focus({ preventScroll: true });
+  }
+
+  function view(s, A) {
+    const ids = N.map((n, i) => i), FR = s.fronts.filter((f) => f.on), fr = (id) => s.fronts.find((f) => f.id === id);
+    const fn = (id) => fr(id)?.name ?? "the enemy", fc = (id) => fr(id)?.color ?? GREY;
+    const reg = ids.map((i) => W.regionOf(s.fronts, i));
+    const colOf = (i) => fc(s.own[i] === "f" ? s.of[i] : s.tf[i] || reg[i]);
+    const open = s.orders.filter((o) => o.state === "open"), orderAt = (i) => open.find((o) => o.node === i);
+    const T = open.length ? open[0].node : null;
+    const rate = (i) => (s.own[i] === "u" ? s.them[i] * W.DRAIN : 0);
+    const toFall = (i) => (rate(i) > 0 ? Math.ceil(s.hp[i] / rate(i)) : null);
+    const need = (i) => Math.ceil(s.them[i] + s.hp[i] / W.HIT);
+    const touching = (i) => s.own[i] === "f" && ADJ[i].some((j) => s.own[j] === "u");
+    const border = (i) => s.own[i] === "u" && ADJ[i].some((j) => s.own[j] === "f");
+    const heals = (i) => s.own[i] === "f" && s.them[i] > 0;
+    const hurt = ids.filter((i) => s.own[i] === "u" && rate(i) > 0).sort((a, b) => toFall(a) - toFall(b));
+    const st = (title, text, color, cls, stat, label, pct) => ({ title, text, color, cls, stat, label, pct });
+    const blank = (title, text) => st(title, text, GREY, "", "", "", 0);
+    const objText = (o) => `${o.kind === "take" ? "Take" : "Hold"} ${N[o.node].name}${o.state === "done" ? " ✓" : o.state === "failed" ? " ✗" : s.own[o.node] === "f" ? ` (${Math.ceil(s.hp[o.node])} HP)` : rate(o.node) > 0 ? " (under attack)" : ""}`;
+    const accent = T != null && s.own[T] === "f" ? fc(s.of[T]) : OURS;
+    const orderBox = () => { const done = s.orders.filter((o) => o.state === "done").length, all = s.orders.length; return st(open.length ? `Major order · ${all} objective${all > 1 ? "s" : ""}` : "Major order over", s.orders.map(objText).join(" · "), accent, "", `${done}/${all}`, "objectives done", (done / all) * 100); };
+    const now = (() => {
+      if (s.war !== "on") return blank("No war right now", A ? "Start one in Enemy command." : "Stand by. The next war shows up here.");
+      if (s.paused) return blank("The war is paused", A ? "Resume it in Enemy command." : "Nothing moves until it's back on.");
+      if (A && !FR.length) return blank("No fronts in this war", "Open Fronts below and turn at least one on.");
+      if (!s.own.includes("f") && !s.them.some((x) => x > 0)) return A ? blank("The board is empty", ui.edit ? "Tap nodes and give them to the fronts, or turn Edit board off and attack from the outer edge." : "Tap a node on the outer edge and move troops onto it, or use Edit board.") : blank("No enemy on the board yet", "Stand by. When the enemy shows up, it will be here.");
+      if (!A) {
+        const d = hurt[0];
+        if (d != null) return st(`Defend ${N[d].name}`, `${fn(s.tf[d])} has ${s.them[d]} troops on it. Every troop you send knocks one of theirs off.`, colOf(d), "alarm", `${Math.ceil(s.hp[d])}`, `HP · falls in ${toFall(d)}h`, s.hp[d]);
+        if (open.length === 1 && open[0].kind === "take" && s.own[T] === "f") return st(`Take ${N[T].name}`, s.them[T] ? `${fn(s.of[T])} holds it with ${s.them[T]} troops. Yours push them off first, then hit for ${W.HIT} HP each.` : `${fn(s.of[T])} holds it, with no troops on it. Every troop you send hits it for ${W.HIT} HP.`, colOf(T), "", `${need(T)}`, "troops to take it", s.hp[T]);
+        if (s.orders.length) return orderBox();
+        return blank("Waiting for orders", "Hit any enemy node that touches our ground. Check-ins, orders and chat fill the pool.");
+      }
+      const d = ids.filter((i) => s.own[i] === "f" && s.hp[i] < 100).sort((x, y) => s.hp[x] - s.hp[y])[0], a = hurt[0];
+      if (d != null) return st(`Players are hitting ${N[d].name}`, `${heals(d) ? `${s.them[d]} of your troops on it. Heals ${W.REGEN} HP/h while they stay.` : "None of your troops on it, so it is not healing."}${orderAt(d) ? " It is in their major order." : ""}`, colOf(d), "alarm", `${Math.ceil(s.hp[d])}`, `HP · ${need(d)} troops to take`, s.hp[d]);
+      if (a != null) return st(`Your attack on ${N[a].name}`, `${fn(s.tf[a])} has ${s.them[a]} troops on it, −${f1(rate(a))} HP/h. Players can knock them off.`, colOf(a), "", `${Math.ceil(s.hp[a])}`, `HP · falls in ${toFall(a)}h`, s.hp[a]);
+      if (s.orders.length) return orderBox();
+      return blank("No fighting right now", "Tap a player node on your border, or on the outer edge, and move troops onto it.");
+    })();
+    const day = Math.floor((s.now - s.started) / 86400000) + 1, t = new Date(s.now);
+    return {
+      s, A, ids, FR, fn, fc, reg, colOf, open, orderAt, rate, toFall, need, touching, border, heals, objText, accent, now,
+      clock: s.war === "on" ? `Day ${day} · ${t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}${s.paused ? " · paused" : ""}` : "War over",
+      hold: A ? `${s.own.filter((o) => o === "f").length}/${N.length}` : `${s.own.filter((o) => o === "u").length}/${N.length}`,
+      pool: A ? FR.reduce((n, f) => n + W.spare(s, f.id), 0) : s.troops
+    };
+  }
+
+  function nowBox(v) {
+    const n = v.now;
+    return `<section class="hud pad fw-now ${n.cls}" style="--hl:${n.color}">
+      <div class="fw-now-text"><p class="k slash">Right now</p><h3 class="h">${esc(n.title)}</h3><p>${esc(n.text)}</p></div>
+      ${n.stat !== "" ? `<div class="fw-now-stat"><div><span style="color:${n.color}">${esc(n.stat)}</span><span class="k">${esc(n.label)}</span></div><div class="seg" style="--c:${n.color}"><i style="width:${n.pct}%"></i></div></div>` : ""}
+    </section>`;
+  }
+
+  function adminPanel(s, v) {
+    if (!s || s.war !== "on") {
+      return `<section class="hud pad fw-admin"><p class="k slash">Enemy command <span class="red">· admins only</span></p>
+        <div class="row"><span class="k">${s ? "War over. Start a new one:" : "No war yet. Start one:"}</span>${["Easy", "Normal", "Hard"].map((l) => `<button class="btn" data-act="level" data-v="${l}" aria-pressed="${ui.level === l}">${l}</button>`).join("")}<button class="btn solid" data-act="start">Start war</button></div>
+        <p class="k">The board starts empty with ${s ? "the same fronts as the last war" : "one front"}; ${W.FRONT_TROOPS} troops a front on Normal.</p>${msgLine()}</section>`;
+    }
+    const { FR, fn } = v;
+    return `<section class="hud pad fw-admin"><div class="row sb"><p class="k slash">Enemy command <span class="red">· admins only</span></p><p class="k">${FR.map((f) => `${esc(f.name)} ${W.spare(s, f.id)}/${s.total[f.id]}`).join(" · ")}</p></div>
+      <div class="row"><span class="k">Major order</span><span class="fw-orders">${s.orders.length ? esc(s.orders.map(v.objText).join(" · ")) : "None yet. Tap any node and add it."}</span>${s.orders.length ? `<button class="btn" data-act="clearorders">Clear</button>` : ""}</div>
+      <div class="row"><button class="btn" data-act="${s.paused ? "resume" : "pause"}" aria-pressed="${s.paused}">${s.paused ? "Resume" : "Pause"}</button><button class="btn" style="--c:${EDIT}" data-act="edit" aria-pressed="${ui.edit}">${ui.edit ? "Edit board: on" : "Edit board"}</button><button class="btn" style="--c:${RED};color:#ff8a8a" data-act="end">End war</button></div>
+      ${ui.edit ? `<div class="fw-edit"><p class="k" style="color:${EDIT}">Edit board on: tap any node to set its owner, health and troops. Rules off, nothing in the log.</p>
+        <div class="row"><span class="k">Player pool</span><button class="btn" data-act="pool" data-n="-10">−10</button><button class="btn" data-act="pool" data-n="10">+10</button>${FR.map((f) => `<span class="k">${esc(f.name)} bank</span><button class="btn" data-act="bank" data-f="${esc(f.id)}" data-n="-10">−10</button><button class="btn" data-act="bank" data-f="${esc(f.id)}" data-n="10">+10</button>`).join("")}</div></div>` : ""}
+      ${msgLine()}
+      <details${ui.fronts ? " open" : ""} data-act="fronts"><summary class="k">Fronts: add, on/off, names, colours, directions</summary><div class="fw-cards">${s.fronts.map((f) => frontCard(s, v, f)).join("")}<button class="btn fw-add" data-act="addfront">+ New front</button></div></details>
+    </section>`;
+  }
+  function frontCard(s, v, f) {
+    const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"], mine = v.ids.filter((i) => v.reg[i] === f.id).length, id = esc(f.id);
+    return `<div class="fw-card" style="--c:${f.color};opacity:${f.on ? 1 : 0.45}">
+      <div class="row"><span class="fw-dot"></span><input class="txt" id="fw-name-${id}" maxlength="28" aria-label="Front name" value="${esc(f.name)}" data-act="rename" data-f="${id}"><button class="btn" data-act="toggle" data-f="${id}" aria-pressed="${f.on}">${f.on ? "On" : "Off"}</button><button class="btn" style="--c:${RED}" data-act="unfront" data-f="${id}" aria-label="Remove ${esc(f.name)}">✕</button></div>
+      <div class="row tight">${W.PALETTE.map((c, k) => `<button class="sw" style="background:${c}" aria-label="${PALETTE_NAMES[k]}" aria-pressed="${c === f.color}" data-act="color" data-f="${id}" data-v="${c}"></button>`).join("")}<label class="wheel" data-on="${!W.PALETTE.includes(f.color)}" title="Any colour" style="--pick:${f.color}"><input type="color" aria-label="Pick any colour" value="${f.color}" data-act="color" data-f="${id}"></label></div>
+      <label class="row"><span class="k lab">Direction</span><input type="range" min="0" max="355" step="5" value="${f.dir}" data-act="dir" data-f="${id}"><span class="k val" data-out>${f.dir}° ${dirs[Math.round(f.dir / 45) % 8]}</span></label>
+      <label class="row"><span class="k lab">Width</span><input type="range" min="30" max="150" step="5" value="${f.span}" data-act="span" data-f="${id}"><span class="k val" data-out>${f.span}°</span></label>
+      <p class="k">${f.on ? `${mine} nodes in its region · ${s.own.filter((o, i) => o === "f" && s.of[i] === f.id).length} held · ${W.spare(s, f.id)} banked` : "Off: not in this war. Its settings are kept."}</p>
+    </div>`;
+  }
+  const msgLine = () => (ui.msg ? `<p class="fw-msg${ui.msgOk ? " ok" : ""}" role="status">${esc(ui.msg)}</p>` : "");
+
+  function mapSvg(s, v) {
+    const { ids, FR, fc, colOf, orderAt, rate, touching, border, open } = v;
+    const arcs = FR.map((f) => {
+      const lower = Math.cos((f.dir * Math.PI) / 180) < -0.2, R = lower ? 526 : 512, [x0, y0] = P(f.dir - f.span / 2, R), [x1, y1] = P(f.dir + f.span / 2, R);
+      const mine = ids.filter((i) => v.reg[i] === f.id), held = mine.filter((i) => s.own[i] === "f").length;
+      return { id: `fw-arc-${f.id}`, color: f.color, label: `${f.name.toUpperCase()} · ${held}/${mine.length}`, d: lower ? `M${f1(x1)} ${f1(y1)}A${R} ${R} 0 0 0 ${f1(x0)} ${f1(y0)}` : `M${f1(x0)} ${f1(y0)}A${R} ${R} 0 0 1 ${f1(x1)} ${f1(y1)}` };
+    });
+    const wedges = FR.map((f) => { const r = RIM - 4, [x0, y0] = P(f.dir - f.span / 2, r), [x1, y1] = P(f.dir + f.span / 2, r); return `<path d="M${f1(x0)} ${f1(y0)}A${r} ${r} 0 ${f.span > 180 ? 1 : 0} 1 ${f1(x1)} ${f1(y1)}" fill="none" stroke="${f.color}" stroke-width="5"/>`; }).join("");
+    const terr = [["u", OURS], ...FR.map((f) => [f.id, f.color])].map(([k, c]) => `<g filter="url(#fw-terr)" fill="${c}">${ids.filter((i) => (k === "u" ? s.own[i] === "u" : s.of[i] === k)).map((i) => `<circle cx="${f1(N[i].x)}" cy="${f1(N[i].y)}" r="38"/>`).join("")}</g>`).join("");
+    const edges = W.GRAPH.edges.map(([a, b]) => {
+      const fa = s.own[a] === "f", line = fa !== (s.own[b] === "f");
+      return `<line x1="${f1(N[a].x)}" y1="${f1(N[a].y)}" x2="${f1(N[b].x)}" y2="${f1(N[b].y)}"${line ? ' class="flow"' : ""} stroke="${line ? "#fff" : fa ? colOf(a) : OURS}" stroke-width="${line ? 2.5 : 1.5}" stroke-opacity="${line ? 0.9 : fa ? 0.45 : 0.28}"${line ? ' stroke-dasharray="8 6"' : ""}/>`;
+    }).join("");
+    const nodes = ids.filter((i) => i !== HQ).map((i) => {
+      const n = N[i], foe = s.own[i] === "f", front = touching(i) || border(i), c = 2 * Math.PI * 15, lost = 100 - s.hp[i], col = colOf(i);
+      return `<g class="fw-node" data-node="${i}" tabindex="0" role="button" aria-label="${n.name}"><circle cx="${f1(n.x)}" cy="${f1(n.y)}" r="20" fill="transparent"/><path d="${hexPath(n.x, n.y, front ? 10 : 7)}" fill="${foe ? `color-mix(in srgb, ${col} ${front ? 55 : 30}%, #000)` : front ? "#0a2a18" : "#04100a"}" stroke="${foe ? col : front ? OURS : "#2f8a5a"}" stroke-width="${front ? 2.5 : 1.5}"${front ? ` style="filter:drop-shadow(0 0 5px ${foe ? col : OURS})"` : ""}/>${lost > 0 ? `<circle cx="${f1(n.x)}" cy="${f1(n.y)}" r="15" fill="none" stroke="${foe ? OURS : col}" stroke-width="3" stroke-dasharray="${f1((c * lost) / 100)} ${f1(c)}" transform="rotate(-90 ${f1(n.x)} ${f1(n.y)})"/>` : ""}</g>`;
+    }).join("");
+    const hc = 2 * Math.PI * 66, hl = 100 - s.hp[HQ], hqCol = s.own[HQ] === "f" ? colOf(HQ) : OURS;
+    const hq = `<g class="fw-node" data-node="${HQ}" tabindex="0" role="button" aria-label="Outer Heaven"><circle cx="500" cy="500" r="60" fill="#020604" stroke="${hqCol}" stroke-opacity=".6" stroke-width="${ui.pick === HQ ? 4 : 2}"/>${hl > 0 ? `<circle cx="500" cy="500" r="66" fill="none" stroke="${colOf(HQ)}" stroke-width="4" stroke-dasharray="${f1((hc * hl) / 100)} ${f1(hc)}" transform="rotate(-90 500 500)"/>` : ""}<use href="#fw-logo" x="442" y="442" width="116" height="116" style="color:${hqCol};filter:drop-shadow(0 0 6px ${hqCol})"/></g><text x="500" y="592" class="fw-hq" fill="${hqCol}">OUTER HEAVEN</text>`;
+    const marks = [
+      ...ids.filter((i) => (rate(i) > 0 || s.hp[i] < 100) && !orderAt(i)).map((i) => mark(i, colOf(i), "6 5", rate(i) > 0 ? "ping" : "", `${Math.ceil(s.hp[i])} HP`)),
+      ...open.map((o) => mark(o.node, "#fff", "", "ping", `${o.kind === "take" ? "▲ TAKE" : "■ HOLD"}${s.hp[o.node] < 100 ? ` ${Math.ceil(s.hp[o.node])}` : ""}`))
+    ].join("");
+    const counts = ids.filter((i) => s.them[i] > 0).map((i) => { const t = String(s.them[i]), w = 10 + t.length * 9, y = N[i].y - (i === HQ ? 78 : 30), c = fc(s.tf[i]); return `<g pointer-events="none"><rect x="${f1(N[i].x - w / 2)}" y="${f1(y)}" width="${w}" height="20" fill="#000" stroke="${c}" stroke-width="1.5"/><text x="${f1(N[i].x)}" y="${f1(y + 15)}" class="fw-count" fill="${c}">${t}</text></g>`; }).join("");
+    const sel = ui.pick;
+    const pick = sel == null ? "" : (() => { const x = N[sel].x, y = N[sel].y, a = sel === HQ ? 80 : 24, b = a * 0.45; return `<path d="${[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => `M${f1(x + sx * a)} ${f1(y + sy * (a - b))}V${f1(y + sy * a)}H${f1(x + sx * (a - b))}`).join("")}" fill="none" stroke="#fff" stroke-width="3" pointer-events="none"/>`; })();
+    return `<section class="hud fw-map"><svg viewBox="-40 -40 1080 1080" role="img" aria-label="Battle map. Outer Heaven in the centre, nodes around it. Tap a node to select it.">
+      <defs>${LOGO}<filter id="fw-terr" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceGraphic" stdDeviation="12" result="b"/><feColorMatrix in="b" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -10" result="shape"/><feMorphology in="shape" operator="erode" radius="2" result="inner"/><feComposite in="shape" in2="inner" operator="out" result="edge"/><feComponentTransfer in="shape" result="fill"><feFuncA type="linear" slope="0.2"/></feComponentTransfer><feComponentTransfer in="edge" result="line"><feFuncA type="linear" slope="0.9"/></feComponentTransfer><feMerge><feMergeNode in="fill"/><feMergeNode in="line"/></feMerge></filter>
+        <pattern id="fw-scan" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.5" height="6" fill="#000" fill-opacity=".35"/></pattern><clipPath id="fw-disc"><circle cx="500" cy="500" r="${RIM}"/></clipPath>
+        ${arcs.map((a) => `<path id="${esc(a.id)}" d="${a.d}" fill="none"/>`).join("")}</defs>
+      ${STARS}<circle cx="500" cy="500" r="${RIM}" fill="#020906"/>
+      <g clip-path="url(#fw-disc)">${terr}<rect width="1000" height="1000" fill="url(#fw-scan)"/></g>
+      <g fill="none" stroke="${OURS}" stroke-opacity=".08">${STATIC.rings}</g><g stroke="${OURS}">${STATIC.ticks}</g>
+      <circle cx="500" cy="500" r="${RIM}" fill="none" stroke="${OURS}" stroke-opacity=".35" stroke-width="1.5"/>${STATIC.compass}
+      ${wedges}${arcs.map((a) => `<text class="fw-arc" fill="${a.color}"><textPath href="#${esc(a.id)}" startOffset="50%" text-anchor="middle">${esc(a.label)}</textPath></text>`).join("")}
+      ${edges}${nodes}${hq}${marks}${counts}${pick}
+    </svg></section>`;
+  }
+  const mark = (i, color, dash, cls, label) => `<g class="${cls}" pointer-events="none"><circle cx="${f1(N[i].x)}" cy="${f1(N[i].y)}" r="${i === HQ ? 74 : 22}" fill="none" stroke="${color}" stroke-width="3"${dash ? ` stroke-dasharray="${dash}"` : ""}/><text x="${f1(N[i].x)}" y="${f1(N[i].y - (i === HQ ? 96 : 46))}" class="fw-mark" fill="${color}">${esc(label)}</text></g>`;
+
+  function selPanel(s, v, A) {
+    const sel = ui.pick, has = sel != null;
+    if (!has) return `<section class="hud pad"><p class="k slash">Selected node</p><h3 class="h">Tap a node on the map</h3>${A ? "" : msgLine()}</section>`;
+    const { fn, fc, colOf, need, toFall, touching, border, heals, orderAt } = v;
+    const own = s.own[sel], fronts = W.frontsFor(s, sel), color = own === "f" ? colOf(sel) : OURS;
+    const status = toFall(sel) != null ? `Falls in ${toFall(sel)}h` : heals(sel) && s.hp[sel] < 100 ? `Healing ${W.REGEN}/h` : touching(sel) || border(sel) ? "On the front" : "Quiet";
+    const hint = A
+      ? (ui.edit ? "Edit board is on: the buttons below change this node directly."
+        : own === "u" ? (fronts.length ? `Open to ${fronts.map(fn).join(", ")}${ADJ[sel].some((j) => s.own[j] === "f") ? "" : " from the map edge"}. Troops you move here wear it down ${W.DRAIN} HP/h each.` : "Behind player lines. Take a node next to it first, or come in from the outer edge.")
+          : `Players need ${need(sel)} troops to take it. Troops here soak up their hits${s.them[sel] ? ` and heal it ${W.REGEN} HP/h` : ""}.`)
+      : own === "u" ? (s.them[sel] ? "Send troops to knock theirs off; the rest repair it." : s.hp[sel] < 100 ? "Send troops to repair it." : border(sel) ? "Ours, on the front line." : "Ours, safe behind our lines.")
+        : touching(sel) ? `Send ${need(sel)} troops to take it. Yours push theirs off first, then hit for ${W.HIT} HP each.` : "Behind enemy lines. Take a node next to it first.";
+    const canSend = W.canSend(s, sel);
+    const max = s.war !== "on" || s.paused ? 0 : A ? (ui.edit ? 0 : Math.max(0, ...fronts.map((f) => W.spare(s, f)), s.them[sel] || 0)) : canSend ? Math.max(s.troops, need(sel)) : 0;
+    const amt = Math.max(1, Math.min(ui.amt, max || 1));
+    const hpC = s.hp[sel] < 40 ? RED : s.hp[sel] < 75 ? EDIT : OURS;
+    const btn = (label, c, act, extra = "") => `<button class="btn" style="--c:${c};border-color:${c};color:${c}" data-act="${act}"${extra}><span>${label}</span></button>`;
+    let acts = "";
+    if (A && ui.edit) {
+      acts = (own === "u" ? "" : btn("Make it players'", OURS, "own", ' data-f=""'))
+        + v.FR.filter((f) => !(own === "f" && s.of[sel] === f.id)).map((f) => btn(`Give to ${esc(f.name)}`, f.color, "own", ` data-f="${esc(f.id)}"`)).join("")
+        + btn("HP −25", EDIT, "hp", ' data-n="-25"') + btn("HP +25", EDIT, "hp", ' data-n="25"') + btn("Troops −10", EDIT, "troops", ' data-n="-10"') + btn("Troops +10", EDIT, "troops", ' data-n="10"');
+    } else if (A && max) {
+      acts = fronts.map((f, _, all) => btn(`${all.length > 1 ? `${esc(fn(f))}: move` : "Move"} <span data-amt>${amt}</span>${all.length > 1 ? "" : " here"}`, all.length > 1 ? fc(f) : RED, "place", ` data-f="${esc(f)}"`)).join("")
+        + (s.them[sel] ? btn(`Pull <span data-amt>${amt}</span> off`, RED, "pull") : "");
+    } else if (!A && canSend && max) {
+      acts = btn(`Copy send command: /send ${N[sel].name} <span data-amt>${amt}</span>`, OURS, "copy") + (DISCORD_URL ? `<a class="btn" href="${esc(DISCORD_URL)}" target="_blank" rel="noopener">Open Discord</a>` : "");
+    }
+    if (A && s.war === "on") acts += btn(orderAt(sel) ? "Take off major order" : own === "f" ? "Add to major order: take" : "Add to major order: hold", "#fff", "order");
+    const picker = max ? `<div class="row fw-amt" style="--c:${A ? RED : OURS}"><span class="k">Troops</span><input type="range" min="1" max="${max}" step="1" value="${amt}" data-act="amt" aria-label="How many troops"><input class="num" type="number" min="1" max="${max}" value="${amt}" data-act="amt" aria-label="How many troops"><span class="k">${A ? `of ${max}` : `pool ${s.troops}`}</span>${[10, 50, 100].filter((n) => n < max).map((n) => `<button class="btn" data-act="setamt" data-n="${n}">${n}</button>`).join("")}${!A ? `<button class="btn" data-act="setamt" data-n="${need(sel)}">Enough</button>` : `<button class="btn" data-act="setamt" data-n="${max}">All</button>`}</div>` : "";
+    return `<section class="hud pad fw-sel" style="--hl:${color}">
+      <div class="row sb"><div><p class="k slash">Selected node</p><h3 class="h">${esc(N[sel].name)}</h3></div><span class="tag" style="color:${color}">${own === "f" ? esc(fn(s.of[sel])) : A ? "Players" : "Ours"}</span></div>
+      <div class="stats"><div class="stat"><p class="k">Health</p><p class="v">${Math.ceil(s.hp[sel])}</p><div class="seg thin" style="--c:${hpC}"><i style="width:${s.hp[sel]}%"></i></div></div>
+        <div class="stat"><p class="k">Enemy troops</p><p class="v" style="color:${s.them[sel] ? fc(s.tf[sel]) : "#5d6b65"}">${s.them[sel]}</p></div>
+        <div class="stat"><p class="k">Status</p><p class="v sm">${status}</p></div>
+        <div class="stat"><p class="k">Major order</p><p class="v sm">${orderAt(sel) ? (orderAt(sel).kind === "take" ? "Take" : "Hold") : "—"}</p></div></div>
+      <p class="fw-hint">${esc(hint)}</p>${A ? "" : msgLine()}${picker}<div class="row">${acts}</div>
+      ${!A && canSend ? `<p class="k">Players send troops in Discord. Paste the command there; it shows up here a few minutes later.${s.troops < amt ? ` The pool has ${s.troops} now, so it will be refused until it fills.` : ""}</p>` : ""}
+    </section>`;
+  }
+
+  function logPanel(s) {
+    const color = (k) => (k === "win" ? OURS : k === "loss" || k === "alert" ? "#ff8a8a" : k === "admin" ? EDIT : "#c9d2ce");
+    const when = (t) => new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    return `<section class="hud pad fw-log"><p class="k slash">War log</p>${s.feed.slice(0, 12).map((f) => `<p style="color:${color(f.kind)}"><span>${when(f.at)}</span>${esc(f.text)}</p>`).join("")}
+      ${ui.admin && s.rejected.length ? `<details><summary class="k">Refused moves (${s.rejected.length})</summary>${s.rejected.map((r) => `<p><span>${when(r.at)}</span>${esc(r.move)}: ${esc(r.why)}</p>`).join("")}</details>` : ""}</section>`;
+  }
+
+  function adminFooter() {
+    if (ui.admin) return `<p class="k fw-foot">Signed in as admin (${esc(ui.login)}). <button class="link" data-act="signout">Sign out</button></p>`;
+    if (!ui.signing) return `<p class="k fw-foot"><button class="link" data-act="signin">Admin</button></p>${!key() && ui.msg && !ui.pick ? msgLine() : ""}`;
+    return `<section class="hud pad fw-sign"><p class="k slash">Admin sign-in</p>
+      <p>Paste a GitHub fine-grained key for ${ADMIN}: repository <b>${REPO}</b> only, permission <b>Issues: read and write</b>. It stays in this browser and is only sent to GitHub.</p>
+      <div class="row"><input class="txt" id="fw-key" type="password" autocomplete="off" placeholder="github_pat_…" aria-label="GitHub key"><button class="btn solid" data-act="savekey">Sign in</button><button class="btn" data-act="cancelsign">Cancel</button></div>${msgLine()}</section>`;
+  }
+
+  // ---- input ----
+  function onClick(e) {
+    const t = e.target.closest("[data-act],[data-node]");
+    if (!t || !box.contains(t)) return;
+    if (t.dataset.node != null && !t.dataset.act) { ui.pick = Number(t.dataset.node); ui.msg = ""; return render(); }
+    if (t.matches("input,details")) return;
+    const a = t.dataset.act, f = t.dataset.f, n = Number(t.dataset.n), node = ui.pick != null ? N[ui.pick].name : null;
+    const amt = () => Number(box.querySelector('.fw-amt input[type=number]')?.value) || ui.amt;
+    const { s } = state();
+    switch (a) {
+      case "signin": ui.signing = true; ui.msg = ""; return render();
+      case "cancelsign": ui.signing = false; ui.msg = ""; return render();
+      case "savekey": { const k = box.querySelector("#fw-key").value.trim(); if (!k) return; store.set(KEY, k); ui.msg = "Checking…"; render(); return checkKey().then(() => { if (ui.admin) { ui.signing = false; ui.msg = ""; } else store.set(KEY, null); render(); }); }
+      case "signout": store.set(KEY, null); ui.admin = false; ui.login = null; ui.edit = false; ui.msg = ""; return render();
+      case "level": ui.level = t.dataset.v; return render();
+      case "start": return move("start", { level: ui.level, fronts: s?.fronts ?? undefined }, s ? "Start a new war? The board is cleared for everyone." : null);
+      case "end": return move("end", {}, "End the war for everyone?");
+      case "pause": case "resume": case "clearorders": return move(a);
+      case "edit": ui.edit = !ui.edit; ui.msg = ""; return render();
+      case "pool": return move("pool", { n });
+      case "bank": return move("bank", { front: f, n });
+      case "addfront": {
+        const used = s.fronts.map((x) => x.color), color = W.PALETTE.find((c) => !used.includes(c)) || W.PALETTE[s.fronts.length % 8];
+        const dirs = s.fronts.filter((x) => x.on).map((x) => x.dir).sort((x, y) => x - y);
+        let dir = 0, best = -1; dirs.forEach((d, k) => { const gap = (k + 1 < dirs.length ? dirs[k + 1] : dirs[0] + 360) - d; if (gap > best) { best = gap; dir = (Math.round(((d + gap / 2) % 360) / 5) * 5) % 360; } });
+        let k = s.fronts.length + 1; while (s.fronts.some((x) => x.name === `Front ${k}` || x.id === `f${k}`)) k++;
+        return move("front", { id: `f${k}`, name: `Front ${k}`, color, dir, span: 90 });
+      }
+      case "toggle": { const fr = s.fronts.find((x) => x.id === f); return move("front", { id: f, on: !fr.on }, fr.on ? `Turn ${fr.name} off? Its nodes go back to the players and its troops leave the map.` : null); }
+      case "unfront": { const fr = s.fronts.find((x) => x.id === f); return move("unfront", { id: f }, `Remove ${fr.name} for good?`); }
+      case "color": return move("front", { id: f, color: t.dataset.v });
+      case "setamt": ui.amt = n; return render();
+      case "own": return move("own", { node, front: f || null });
+      case "hp": return move("hp", { node, hp: Math.min(100, Math.max(1, s.hp[ui.pick] + n)) });
+      case "troops": return move("troops", { node, n });
+      case "place": return move("place", { node, front: f, n: Math.min(amt(), W.spare(s, f)) });
+      case "pull": return move("pull", { node, n: Math.min(amt(), s.them[ui.pick]) });
+      case "order": return move("order", { node });
+      case "copy": {
+        const cmd = `/send ${node} ${amt()}`;
+        (navigator.clipboard?.writeText(cmd) ?? Promise.reject()).then(() => say(`Copied “${cmd}”. Paste it in Discord.`, true), () => say(`Type this in Discord: ${cmd}`, true));
+        return;
+      }
+    }
+  }
+  function onInput(e) {
+    const t = e.target, a = t.dataset.act;
+    if (a === "amt") {
+      const n = Math.max(1, Math.min(Number(t.max), Math.round(Number(t.value)) || 1)); ui.amt = n;
+      box.querySelectorAll(".fw-amt input").forEach((x) => { if (x !== t) x.value = n; });
+      box.querySelectorAll("[data-amt]").forEach((x) => { x.textContent = n; });
+    }
+    if (a === "dir" || a === "span") { const out = t.parentElement.querySelector("[data-out]"), dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]; out.textContent = a === "dir" ? `${t.value}° ${dirs[Math.round(t.value / 45) % 8]}` : `${t.value}°`; }
+  }
+  // sliders, names and the colour wheel send one move when you let go, not one per step
+  function onChange(e) {
+    const t = e.target, a = t.dataset.act, f = t.dataset.f;
+    if (a === "dir" || a === "span") move("front", { id: f, [a]: Number(t.value) });
+    if (a === "rename") move("front", { id: f, name: t.value.trim().slice(0, 28) || "Unnamed front" });
+    if (a === "color" && t.type === "color" && /^#[0-9a-f]{6}$/i.test(t.value)) move("front", { id: f, color: t.value.toLowerCase() });
+  }
+  function onKey(e) {
+    const g = e.target.closest?.("[data-node]");
+    if (g && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); ui.pick = Number(g.dataset.node); render(); box.querySelector(`[data-node="${ui.pick}"]`)?.focus({ preventScroll: true }); }
+  }
+  function onToggle(e) { if (e.target.matches?.('details[data-act="fronts"]')) ui.fronts = e.target.open; }
+
+  async function show(el, nodeName) {
+    if (nodeName) { const i = W.nodeOf(nodeName); if (i != null) ui.pick = i; }
+    if (box !== el) {
+      box = el;
+      el.addEventListener("click", onClick); el.addEventListener("input", onInput); el.addEventListener("change", onChange); el.addEventListener("keydown", onKey); el.addEventListener("toggle", onToggle, true);
+    }
+    if (key() && ui.login == null) await checkKey();
+    await load();
+    render();
+    clearInterval(timer);
+    // the clock runs here; new moves from GitHub are fetched every minute while the tab is open
+    let n = 0;
+    timer = setInterval(async () => {
+      if (!/^#war(\/.*)?$/.test(location.hash) || document.hidden) return;
+      if (++n % 2 === 0 || pending().length) await load();
+      if (!box.contains(document.activeElement) || document.activeElement === document.body) render();
+    }, 30000);
+  }
+  window.FrontWarUI = { show };
+})();
