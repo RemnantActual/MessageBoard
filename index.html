@@ -491,6 +491,8 @@ details .old { padding: 18px 0; border-bottom: 1px solid var(--rule); }
 .fw-log p span { display: inline-block; width: 9.5em; color: #5d6b65; }
 .fw-foot { text-align: right; }
 .fw-sign p:not(.k) { margin: 0; }
+.fw-pw { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.fw-pw-name { flex: 1 1 160px; font: 15px var(--mono); }
 .fw .alarm { animation: fw-alarm 1.4s ease-in-out infinite; }
 @keyframes fw-alarm { 50% { border-color: transparent; } }
 .fw .ping { animation: fw-ping 1.1s ease-in-out infinite; }
@@ -950,7 +952,7 @@ function showWar() {
   if (window.FrontWarUI) return go();
   if (document.getElementById("fw-script")) return;
   const add = (id, src, then) => { const s = document.createElement("script"); s.id = id; s.src = src; s.onload = then; s.onerror = () => { s.remove(); box.innerHTML = '<p class="note">The war didn\'t load. Check your connection and open the tab again.</p>'; }; document.head.append(s); };
-  add("fw-rules", "war/front.js?v=1", () => add("fw-script", "war/front-ui.js?v=1", go));
+  add("fw-rules", "war/front.js?v=3", () => add("fw-script", "war/front-ui.js?v=3", go));
 }
 
 renderOrders([]); // so the bar is there from the start

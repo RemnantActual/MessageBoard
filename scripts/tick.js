@@ -58,7 +58,15 @@ function movesFrom(comments) {
 async function frontWar(list, now) {
   const issue = list.find((i) => MOVES.test(i.title.trim()));
   if (!issue) return console.log("No War moves issue.");
-  const moves = movesFrom(await moveComments(issue.number));
+  const all = movesFrom(await moveComments(issue.number));
+  // admin passwords ("lock" and "unlock" lines) aren't war moves: they go to their own file
+  const LOCKS = ["lock", "unlock"], locks = new Map();
+  for (const [type, at, d] of all.filter((m) => LOCKS.includes(m[0]))) {
+    if (type === "unlock") locks.delete(String(d.id));
+    else if (d.id && d.name && d.salt && d.iv && d.ct) locks.set(String(d.id), { id: String(d.id), name: String(d.name).slice(0, 24), salt: d.salt, iv: d.iv, ct: d.ct, iter: Number(d.iter) || 600000, at });
+  }
+  save("data/front-locks.json", { locks: [...locks.values()] });
+  const moves = all.filter((m) => !LOCKS.includes(m[0]));
   const state = Front.replay(moves, now);
   if (!state) return console.log("No front war has been started.");
   save("data/front-moves.json", { at: new Date(now).toISOString(), issue: issue.number, moves: moves });

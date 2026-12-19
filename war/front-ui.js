@@ -4,12 +4,17 @@
 // with the admin's own GitHub key (kept only in this browser); scripts/tick.js then saves them for everyone.
 // Until a move shows up in the saved file, this browser shows it as pending.
 // Players send troops in Discord through CCN: the Send button here copies the command for them.
+// Admin passwords: an admin signed in with the key can lock that key with a password ("lock" lines on the
+// War moves issue, saved to data/front-locks.json). Typing the password unlocks the key in the browser.
+// Anyone with a password can do whatever the key can, and a removed password still opens old copies:
+// to cut someone off for good, make a new key and add the passwords again.
 (function () {
   "use strict";
   const W = window.FrontWar;
   const REPO = "RemnantActual/MessageBoard", ADMIN = "RemnantActual", MOVES_TITLE = "War moves";
   const DISCORD_URL = "https://discord.gg/By6V7quSFK"; // where players send troops (CCN's /send)
-  const KEY = "fw-key", PENDING = "fw-pending";
+  const KEY = "fw-key", PENDING = "fw-pending", WHO = "fw-who";
+  const ITER = 600000; // PBKDF2 rounds: slows down guessing a password from its public locked copy
   const N = W.GRAPH.nodes, ADJ = W.GRAPH.adj, HQ = W.GRAPH.hq, P = W.P;
   const OURS = "#4ef08a", RED = "#ff6b6b", EDIT = "#ffd27a", GREY = "#8e9b96";
   const PALETTE_NAMES = ["Amber", "Red", "Violet", "Cyan", "Magenta", "Yellow", "Orange", "Steel"];
@@ -18,8 +23,8 @@
   const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* storage blocked */ } } };
 
   // ---- data ----
-  let file = null, box = null, timer = 0;
-  const ui = { pick: null, amt: 25, edit: false, msg: "", msgOk: false, admin: false, login: null, signing: false, busy: false, level: "Normal" };
+  let file = null, locks = [], box = null, timer = 0;
+  const ui = { useKey: false, pw: false, pick: null, amt: 25, edit: false, msg: "", msgOk: false, admin: false, login: null, signing: false, busy: false, level: "Normal" };
   const pending = () => { try { return JSON.parse(store.get(PENDING) || "[]"); } catch { return []; } };
   const setPending = (list) => store.set(PENDING, list.length ? JSON.stringify(list) : null);
   const same = (a, b) => a[0] === b[0] && JSON.stringify(a[2] ?? {}) === JSON.stringify(b[2] ?? {});
@@ -38,6 +43,27 @@
       if (res.ok) file = await res.json();
       else if (res.status === 404) file = file ?? { moves: [], issue: null };
     } catch { /* offline: keep what we have */ }
+    try { const res = await fetch("data/front-locks.json", { cache: "no-cache" }); if (res.ok) locks = (await res.json()).locks ?? []; } catch { /* keep */ }
+  }
+
+  // ---- admin passwords ----
+  const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+  const unb64 = (str) => Uint8Array.from(atob(str), (c) => c.charCodeAt(0));
+  async function aesKey(pw, salt, iter) {
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: iter, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  }
+  async function lockKey(pw, secret) {
+    const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await aesKey(pw, salt, ITER), new TextEncoder().encode(secret));
+    return { salt: b64(salt), iv: b64(iv), ct: b64(ct), iter: ITER };
+  }
+  async function unlockKey(pw) {
+    for (const l of locks) {
+      try { const k = await aesKey(pw, unb64(l.salt), l.iter); return { name: l.name, key: new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(l.iv) }, k, unb64(l.ct))) }; }
+      catch { /* not this one */ }
+    }
+    return null;
   }
 
   // ---- GitHub, admin only ----
@@ -71,14 +97,16 @@
       if (why) return say(why);
     }
     if (sure && !confirm(sure)) return;
+    const c = await post([type, data]);
+    if (c) { setPending([...pending(), [type, c.created_at, data]]); say("Sent. Everyone sees it in a few minutes, once GitHub has saved it.", true); }
+  }
+  async function post(line, done) {
     ui.busy = true; say("Sending…", true);
-    try {
-      const n = await movesIssue();
-      const c = await gh(`/repos/${REPO}/issues/${n}/comments`, { method: "POST", body: JSON.stringify({ body: JSON.stringify([type, data]) }) });
-      setPending([...pending(), [type, c.created_at, data]]);
-      say("Sent. Everyone sees it in a few minutes, once GitHub has saved it.", true);
-    } catch (e) { say(e.message); }
+    let c = null;
+    try { const n = await movesIssue(); c = await gh(`/repos/${REPO}/issues/${n}/comments`, { method: "POST", body: JSON.stringify({ body: JSON.stringify(line) }) }); if (done) say(done, true); }
+    catch (e) { say(e.message); }
     ui.busy = false; render();
+    return c;
   }
   function say(text, ok = false) { ui.msg = text; ui.msgOk = ok; render(); }
 
@@ -181,6 +209,7 @@
         <div class="row"><span class="k">Player pool</span><button class="btn" data-act="pool" data-n="-10">−10</button><button class="btn" data-act="pool" data-n="10">+10</button>${FR.map((f) => `<span class="k">${esc(f.name)} bank</span><button class="btn" data-act="bank" data-f="${esc(f.id)}" data-n="-10">−10</button><button class="btn" data-act="bank" data-f="${esc(f.id)}" data-n="10">+10</button>`).join("")}</div></div>` : ""}
       ${msgLine()}
       <details${ui.fronts ? " open" : ""} data-act="fronts"><summary class="k">Fronts: add, on/off, names, colours, directions</summary><div class="fw-cards">${s.fronts.map((f) => frontCard(s, v, f)).join("")}<button class="btn fw-add" data-act="addfront">+ New front</button></div></details>
+      ${pwPanel()}
     </section>`;
   }
   function frontCard(s, v, f) {
@@ -192,6 +221,13 @@
       <label class="row"><span class="k lab">Width</span><input type="range" min="30" max="150" step="5" value="${f.span}" data-act="span" data-f="${id}"><span class="k val" data-out>${f.span}°</span></label>
       <p class="k">${f.on ? `${mine} nodes in its region · ${s.own.filter((o, i) => o === "f" && s.of[i] === f.id).length} held · ${W.spare(s, f.id)} banked` : "Off: not in this war. Its settings are kept."}</p>
     </div>`;
+  }
+  function pwPanel() {
+    return `<details${ui.pw ? " open" : ""} data-act="pwbox"><summary class="k">Admin passwords (${locks.length})</summary><div class="fw-pw">
+      <p class="k">A password opens Enemy command without the GitHub key. Anyone with one can do everything the key can, posts on the board included. New and removed passwords take effect a few minutes after you save them.</p>
+      ${locks.map((l) => `<div class="row"><span class="fw-pw-name">${esc(l.name)}</span><button class="btn" style="--c:${RED}" data-act="unlock" data-id="${esc(l.id)}">Remove</button></div>`).join("") || '<p class="k">No passwords yet.</p>'}
+      ${ui.adminName ? '<p class="k">Sign in with the GitHub key to add passwords.</p>' : `<div class="row"><input class="txt" id="fw-pw-name" maxlength="24" placeholder="Name, e.g. Joel" aria-label="Name for this password"><input class="txt" id="fw-pw-new" type="password" autocomplete="new-password" placeholder="Password" aria-label="New password"><button class="btn solid" data-act="lock">Add password</button></div>`}
+    </div></details>`;
   }
   const msgLine = () => (ui.msg ? `<p class="fw-msg${ui.msgOk ? " ok" : ""}" role="status">${esc(ui.msg)}</p>` : "");
 
@@ -284,11 +320,15 @@
   }
 
   function adminFooter() {
-    if (ui.admin) return `<p class="k fw-foot">Signed in as admin (${esc(ui.login)}). <button class="link" data-act="signout">Sign out</button></p>`;
+    if (ui.admin) return `<p class="k fw-foot">Signed in as admin (${esc(ui.adminName || ui.login)}). <button class="link" data-act="signout">Sign out</button></p>`;
     if (!ui.signing) return `<p class="k fw-foot"><button class="link" data-act="signin">Admin</button></p>${!key() && ui.msg && !ui.pick ? msgLine() : ""}`;
+    if (!ui.useKey) return `<section class="hud pad fw-sign"><p class="k slash">Admin sign-in</p>
+      <div class="row"><input class="txt" id="fw-pw" type="password" autocomplete="current-password" placeholder="Admin password" aria-label="Admin password"><button class="btn solid" data-act="pwsign">Sign in</button><button class="btn" data-act="cancelsign">Cancel</button></div>
+      <p class="k"><button class="link" data-act="usekey">Use a GitHub key instead</button></p>${msgLine()}</section>`;
     return `<section class="hud pad fw-sign"><p class="k slash">Admin sign-in</p>
       <p>Paste a GitHub fine-grained key for ${ADMIN}: repository <b>${REPO}</b> only, permission <b>Issues: read and write</b>. It stays in this browser and is only sent to GitHub.</p>
-      <div class="row"><input class="txt" id="fw-key" type="password" autocomplete="off" placeholder="github_pat_…" aria-label="GitHub key"><button class="btn solid" data-act="savekey">Sign in</button><button class="btn" data-act="cancelsign">Cancel</button></div>${msgLine()}</section>`;
+      <div class="row"><input class="txt" id="fw-key" type="password" autocomplete="off" placeholder="github_pat_…" aria-label="GitHub key"><button class="btn solid" data-act="savekey">Sign in</button><button class="btn" data-act="cancelsign">Cancel</button></div>
+      <p class="k"><button class="link" data-act="usekey">Use a password instead</button></p>${msgLine()}</section>`;
   }
 
   // ---- input ----
@@ -301,10 +341,31 @@
     const amt = () => Number(box.querySelector('.fw-amt input[type=number]')?.value) || ui.amt;
     const { s } = state();
     switch (a) {
-      case "signin": ui.signing = true; ui.msg = ""; return render();
+      case "signin": return load().then(() => { ui.signing = true; ui.useKey = !locks.length; ui.msg = ""; render(); });
       case "cancelsign": ui.signing = false; ui.msg = ""; return render();
+      case "usekey": ui.useKey = !ui.useKey; ui.msg = ""; return render();
+      case "pwsign": {
+        const pw = box.querySelector("#fw-pw").value; if (!pw) return;
+        say("Checking…", true);
+        return load().then(() => unlockKey(pw)).then(async (got) => {
+          if (!got) return say(locks.length ? "That password doesn't match." : "No admin passwords have been set up yet.");
+          store.set(KEY, got.key); store.set(WHO, got.name); ui.adminName = got.name;
+          await checkKey();
+          if (ui.admin) { ui.signing = false; ui.msg = ""; } else { store.set(KEY, null); store.set(WHO, null); ui.adminName = null; }
+          render();
+        });
+      }
+      case "lock": {
+        const name = box.querySelector("#fw-pw-name").value.trim().slice(0, 24), pw = box.querySelector("#fw-pw-new").value;
+        if (!name) return say("Give the password a name, like who it's for.");
+        if (pw.length < 10) return say("Use at least 10 characters.");
+        if (locks.some((l) => l.name.toLowerCase() === name.toLowerCase())) return say(`There's already a password called ${name}. Remove it first.`);
+        say("Locking…", true);
+        return lockKey(pw, key()).then((sealed) => post(["lock", { id: crypto.getRandomValues(new Uint32Array(2)).join(""), name, ...sealed }], `Password for ${name} saved. It works in a few minutes.`));
+      }
+      case "unlock": { const l = locks.find((x) => x.id === t.dataset.id); if (!l || !confirm(`Remove ${l.name}'s password?`)) return; return post(["unlock", { id: l.id }], `${l.name}'s password removed. It stops working in a few minutes.`); }
       case "savekey": { const k = box.querySelector("#fw-key").value.trim(); if (!k) return; store.set(KEY, k); ui.msg = "Checking…"; render(); return checkKey().then(() => { if (ui.admin) { ui.signing = false; ui.msg = ""; } else store.set(KEY, null); render(); }); }
-      case "signout": store.set(KEY, null); ui.admin = false; ui.login = null; ui.edit = false; ui.msg = ""; return render();
+      case "signout": store.set(KEY, null); store.set(WHO, null); ui.adminName = null; ui.admin = false; ui.login = null; ui.edit = false; ui.msg = ""; return render();
       case "level": ui.level = t.dataset.v; return render();
       case "start": return move("start", { level: ui.level, fronts: s?.fronts ?? undefined }, s ? "Start a new war? The board is cleared for everyone." : null);
       case "end": return move("end", {}, "End the war for everyone?");
@@ -356,7 +417,7 @@
     const g = e.target.closest?.("[data-node]");
     if (g && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); ui.pick = Number(g.dataset.node); render(); box.querySelector(`[data-node="${ui.pick}"]`)?.focus({ preventScroll: true }); }
   }
-  function onToggle(e) { if (e.target.matches?.('details[data-act="fronts"]')) ui.fronts = e.target.open; }
+  function onToggle(e) { if (e.target.matches?.('details[data-act="fronts"]')) ui.fronts = e.target.open; if (e.target.matches?.('details[data-act="pwbox"]')) ui.pw = e.target.open; }
 
   async function show(el, nodeName) {
     if (nodeName) { const i = W.nodeOf(nodeName); if (i != null) ui.pick = i; }
@@ -364,7 +425,7 @@
       box = el;
       el.addEventListener("click", onClick); el.addEventListener("input", onInput); el.addEventListener("change", onChange); el.addEventListener("keydown", onKey); el.addEventListener("toggle", onToggle, true);
     }
-    if (key() && ui.login == null) await checkKey();
+    if (key() && ui.login == null) { ui.adminName = store.get(WHO); await checkKey(); }
     await load();
     render();
     clearInterval(timer);
