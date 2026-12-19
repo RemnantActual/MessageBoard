@@ -24,7 +24,7 @@
 
   // ---- data ----
   let file = null, locks = [], box = null, timer = 0;
-  const ui = { plan: (() => { try { return JSON.parse(store.get(PLAN) || "[]"); } catch { return []; } })(), useKey: false, pw: false, pick: null, amt: 25, edit: false, msg: "", msgOk: false, admin: false, login: null, signing: false, busy: false, level: "Normal" };
+  const ui = { plan: (() => { try { return JSON.parse(store.get(PLAN) || "[]"); } catch { return []; } })(), useKey: false, pw: false, pick: null, amt: 25, edit: false, msg: "", msgOk: false, admin: false, login: null, signing: false, busy: false, level: "Normal", help: false };
   const pending = () => { try { return JSON.parse(store.get(PENDING) || "[]"); } catch { return []; } };
   const setPending = (list) => store.set(PENDING, list.length ? JSON.stringify(list) : null);
   const same = (a, b) => a[0] === b[0] && JSON.stringify(a[2] ?? {}) === JSON.stringify(b[2] ?? {});
@@ -143,8 +143,9 @@
     const shown = s ?? Object.assign(W.blank(Date.now(), { fronts: [{ id: "none", name: "", on: false }] }), { war: "off", feed: [], fronts: [], never: true });
     const v = view(shown, A);
     box.innerHTML = `<div class="fw" style="--acc:${v?.accent ?? OURS}">
-      <header class="fw-head"><div><p class="k slash">Galactic war</p><h2 class="fw-title">The War</h2></div>
+      <header class="fw-head"><div><p class="k slash">Galactic war</p><h2 class="fw-title">The War</h2><button class="btn fw-help-btn" data-act="help" aria-expanded="${ui.help}" aria-pressed="${ui.help}"><span>${ui.help ? "Close tutorial" : "How to play"}</span></button></div>
         ${v ? `<div class="row"><p class="k">${esc(v.clock)}</p><p class="k">${A ? "You hold" : "We hold"} <b class="w">${v.hold}</b></p><p class="k" style="--hl:${A ? RED : OURS}">${A ? "Enemy banked" : "Player pool"} <b>${v.pool}</b></p>${waiting ? `<p class="k" style="--hl:${EDIT}"><b>${waiting} move${waiting > 1 ? "s" : ""} sending</b></p>` : ""}</div>` : ""}</header>
+      ${ui.help ? helpPanel(A) : ""}
       ${nowBox(v)}
       ${A ? adminPanel(s, v) : ""}
       ${mapSvg(shown, v) + selPanel(shown, v, A) + (s ? logPanel(s) : "")}
@@ -197,6 +198,33 @@
       hold: A ? `${s.own.filter((o) => o === "f").length}/${N.length}` : `${s.own.filter((o) => o === "u").length}/${N.length}`,
       pool: A ? FR.reduce((n, f) => n + W.spare(s, f.id), 0) : s.troops
     };
+  }
+
+  // the tutorial: built from the engine's own numbers, so it stays right if they change
+  function helpPanel(A) {
+    const e = W.EARN, step = (n, title, text) => `<li><span class="fw-help-n">${n}</span><div><h3 class="h">${title}</h3><p>${text}</p></div></li>`;
+    const player = [
+      ["The map", "Core Systems is in the centre. Green nodes are ours. Coloured ones belong to an enemy front, and each front attacks from its own side. The numbers over a node are enemy troops sitting on it."],
+      ["How we lose ground", `Enemy troops on one of our nodes drain it by ${W.DRAIN} HP an hour each. At 0 HP the enemy takes it. Our nodes don't heal on their own.`],
+      ["Earn troops", `Everyone shares one troop pool. Check-ins add ${e.checkin}, finished orders add ${e.order}, and each chat message adds ${e.chat}. Bought troops go in the pool too.`],
+      ["Send troops", "Tap a node, pick how many, and press Copy send command. Paste it in the Discord (it looks like /send G-01 50). The map updates a few minutes later."],
+      ["What a send does", `Each troop first knocks one enemy troop off the node, back to their bank. The rest hit an enemy node for ${W.HIT} HP each, or repair one of ours by ${W.HIT}. Anything not needed goes back in the pool.`],
+      ["Where you can send", "To an enemy node that touches our ground, or to one of ours that is under attack or hurt. Nodes must touch: you can't jump over enemy ground."],
+      ["Taking a node", `Knock an enemy node to 0 HP and it's ours. Enemy nodes heal ${W.REGEN} HP an hour while their troops sit on them, so hit fast. The "Right now" box tells you what matters most.`],
+      ["Major orders", "Orders name nodes to take or hold. Follow them: they show in the Right now box and are marked on the map."]
+    ];
+    const admin = [
+      ["You run the enemy", `Each front has ${W.FRONT_TROOPS} troops on Normal (fewer on Easy, more on Hard). Troops not on the map sit banked.`],
+      ["Attack", "Tap a player node on your border, or on the outer edge in your front's direction, choose a front and amount, then Move. Pull takes troops back to the bank."],
+      ["Ready, then push", "+ Ready lines up several moves. Push all sends them together, so players see them land at once."],
+      ["Orders and the board", "Tap any node, Core Systems included, to add it to the major order. Edit board sets owners, HP and troops by hand. Fronts lets you add, rename, recolour, turn off and aim fronts."]
+    ];
+    return `<section class="hud pad fw-help" aria-label="Tutorial">
+      <p class="k slash">How to play</p>
+      <ol class="fw-help-list">${player.map(([t, x], k) => step(k + 1, t, x)).join("")}</ol>
+      ${A ? `<p class="k slash">For admins</p><ol class="fw-help-list">${admin.map(([t, x], k) => step(k + 1, t, x)).join("")}</ol>` : ""}
+      <div class="row"><button class="btn solid" data-act="help"><span>Got it</span></button></div>
+    </section>`;
   }
 
   function nowBox(v) {
@@ -390,6 +418,7 @@
       case "unlock": { const l = locks.find((x) => x.id === t.dataset.id); if (!l || !confirm(`Remove ${l.name}'s password?`)) return; return post(["unlock", { id: l.id }], `${l.name}'s password removed. It stops working in a few minutes.`); }
       case "savekey": { const k = box.querySelector("#fw-key").value.trim(); if (!k) return; store.set(KEY, k); ui.msg = "Checking…"; render(); return checkKey().then(() => { if (ui.admin) { ui.signing = false; ui.msg = ""; } else store.set(KEY, null); render(); }); }
       case "signout": store.set(KEY, null); store.set(WHO, null); ui.adminName = null; ui.admin = false; ui.login = null; ui.edit = false; ui.msg = ""; return render();
+      case "help": ui.help = !ui.help; render(); if (!ui.help) box.querySelector(".fw-help-btn")?.focus(); return;
       case "level": ui.level = t.dataset.v; return render();
       case "start": return move("start", { level: ui.level, fronts: s?.fronts ?? undefined }, s ? "Start a new war? The board is cleared for everyone." : null);
       case "end": return move("end", {}, "End the war for everyone?");
