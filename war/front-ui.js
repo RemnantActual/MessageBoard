@@ -46,6 +46,16 @@
   // the saved moves up to the Action's 15-minute margin, then the comments from there on (none is in both)
   const OVERLAP = 15 * 60000;
   const cutOf = () => Date.parse(file?.at) - OVERLAP;
+  // Two lists of moves from the issue put together: each move as often as the list with more of it has it (a
+  // comment can hold the same move twice). GitHub can list a new comment late, so a fresh read never takes away
+  // a move the page already has.
+  function mergeMoves(a, b) {
+    const key = (m) => `${Date.parse(m[1])}|${m[0]}|${JSON.stringify(m[2] ?? {})}`, have = new Map();
+    for (const m of a) have.set(key(m), (have.get(key(m)) ?? 0) + 1);
+    const out = [...a], seen = new Map();
+    for (const m of b) { const k = key(m), c = (seen.get(k) ?? 0) + 1; seen.set(k, c); if (c > (have.get(k) ?? 0)) out.push(m); }
+    return out.sort((x, y) => Date.parse(x[1]) - Date.parse(y[1]));
+  }
   function movesFrom(comments) {
     return comments.filter((c) => c.user?.login === ADMIN && Date.parse(c.created_at) > cutOf()).flatMap((c) => (c.body ?? "").split("\n").map((l) => l.trim()).filter((l) => l.startsWith("[")).map((l) => {
       try { const [type, data] = JSON.parse(l); return typeof type === "string" && type !== "lock" && type !== "unlock" ? [type, c.created_at, data ?? {}] : null; } catch { return null; }
@@ -55,7 +65,8 @@
   async function loadFresh() {
     if (!file?.issue || !Number.isFinite(cutOf())) { fresh = []; return; }
     const now = Date.now();
-    if (freshFor !== file.at) { fresh = []; freshAt = 0; freshFor = file.at; } // a newer save: start again from it
+    // a newer save: keep the moves still after its cut (the rest are in it now), and check GitHub for any missed
+    if (freshFor !== file.at) { fresh = fresh.filter((m) => Date.parse(m[1]) > cutOf()); freshAt = 0; freshFor = file.at; }
     if (now < freshWait || now - freshAt < (key() ? 20000 : 120000)) return;
     freshAt = now;
     try {
@@ -67,7 +78,7 @@
         got.push(...batch);
         if (batch.length < 100) break;
       }
-      fresh = movesFrom(got);
+      fresh = mergeMoves(fresh.filter((m) => Date.parse(m[1]) > cutOf()), movesFrom(got));
     } catch { /* offline: keep what we have */ }
   }
 
@@ -249,8 +260,8 @@
       const a = await ccn("me", after == null ? {} : { after });
       ui.player = a; ui.playerErr = "";
       if (Array.isArray(a.moves) && after != null && after === newest()) {
-        if (freshFor !== file.at) { fresh = []; freshFor = file.at; }
-        fresh = [...fresh, ...a.moves.filter((m) => Array.isArray(m) && Date.parse(m[1]) > after)];
+        if (freshFor !== file.at) { fresh = fresh.filter((m) => Date.parse(m[1]) > cutOf()); freshFor = file.at; }
+        fresh = mergeMoves(fresh, a.moves.filter((m) => Array.isArray(m) && Date.parse(m[1]) > after));
         freshAt = Date.now();
       } else if (a.more) { freshAt = 0; await loadFresh(); }
     } catch (e) { ui.player = null; ui.playerErr = e.message; }
@@ -263,7 +274,6 @@
     try { const r = await ccn(op, body); ok = r.ok; ui.busy = false; say(r.text, r.ok); } catch (e) { ui.busy = false; say(e.message); }
     if (ok && op === "send") {
       sent.push({ node: body.node, n: body.n, by: myId(), at: new Date().toISOString() });
-      if (ui.player) ui.player.pool = Math.max(0, ui.player.pool - body.n);
       render();
       // CCN posts it a few seconds later; pick up the real move then (and a little later, in case GitHub was slow)
       for (const ms of [7000, 20000, 45000]) setTimeout(async () => { if (ui.onWay?.length) { await refreshMe(true); render(); } }, ms);
@@ -272,14 +282,14 @@
     await refreshMe(true); render();
   }
   const signedIn = () => Boolean(me() && ui.player?.allowed && !ui.player.closed);
-  function playerPanel() {
+  function playerPanel(pool) {
     const m = me();
     if (!m) return "";
     const p = ui.player, until = new Date(m.exp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const line = !p ? (ui.playerErr || "Checking with CCN…")
       : !p.allowed ? "Sending and buying need Cognizants or above."
       : p.closed ? p.closed
-      : `Free pool ${p.pool}${p.wait ? ` · you can send again in ${p.wait}s` : ""}. Pick a node to send troops there.`;
+      : `Free pool ${pool}${p.wait ? ` · you can send again in ${p.wait}s` : ""}. Pick a node to send troops there.`;
     const buys = signedIn() ? (p.tokens || []).filter((t) => t.have > 0).map((t) => {
       const max = Math.min(t.have, 100), n = Math.min(max, ui.buy[t.key] || 1);
       return `<div class="row fw-amt" style="--c:${OURS}"><span class="k">${esc(t.label)} · ${t.troops} troops each · you have ${t.have}</span><input class="num" type="number" min="1" max="${max}" value="${n}" id="fw-buy-${esc(t.key)}" data-act="buyamt" data-k="${esc(t.key)}" aria-label="${esc(t.label)} tokens to spend"><button class="btn" style="--c:${OURS};border-color:${OURS};color:${OURS}" data-act="pbuy" data-k="${esc(t.key)}"><span>Buy</span></button></div>`;
@@ -410,7 +420,7 @@
       ${ui.help ? helpPanel(A) : ""}
       ${nowBox(v)}
       ${A ? adminPanel(s, v) : ""}
-      ${mapSvg(shown, v) + (s && !shown.never ? timeline(s) : "") + (ui.front && shown.fronts.some((f) => f.id === ui.front) ? frontPanel(shown, v, A) : selPanel(shown, v, A)) + playerPanel() + (s ? logPanel(s) : "")}
+      ${mapSvg(shown, v) + (s && !shown.never ? timeline(s) : "") + (ui.front && shown.fronts.some((f) => f.id === ui.front) ? frontPanel(shown, v, A) : selPanel(shown, v, A)) + playerPanel(shown.troops) + (s ? logPanel(s) : "")}
       ${adminFooter()}
     </div>`;
     if (focus) document.getElementById(focus)?.focus({ preventScroll: true });
@@ -725,7 +735,7 @@
         : W.shielded(s, sel) ? `${fn(s.of[sel])} is shielded: it can't be attacked right now.` : s.atk[sel] > 0 ? `Two enemy fronts are fighting over it.${touching(sel) ? ` Send ${need(sel)} troops to take it while they're busy.` : ""}` : touching(sel) ? `Send ${need(sel)} troops to take it. Yours push theirs off first, then hit for ${f1(W.hitOn(s, sel))} HP each.` : "Behind enemy lines. Take a node next to it first.";
     const canSend = W.canSend(s, sel);
     // a player signed in from Discord sends from here, up to the pool CCN says is free
-    const P1 = !A && signedIn() && canSend, pool = P1 ? ui.player.pool : s.troops;
+    const P1 = !A && signedIn() && canSend, pool = s.troops;
     const max = s.war !== "on" || s.paused ? 0 : A ? (ui.edit ? 0 : Math.max(0, ...fronts.map((f) => W.spare(s, f)), s.them[sel] || 0)) : P1 ? Math.min(9999, pool) : canSend ? Math.max(s.troops, need(sel)) : 0;
     const amt = Math.max(1, Math.min(ui.amt, max || 1));
     const hpC = s.hp[sel] < 40 ? RED : s.hp[sel] < 75 ? EDIT : OURS;
