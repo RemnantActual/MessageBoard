@@ -22,7 +22,7 @@
 //   ["front", t, { id, name?, color?, dir?, span?, on? }]   admin: add a front or change one
 //   ["unfront", t, { id }]                            admin: remove a front for good
 //   ["say", t, { text }]                              admin: a line in the war log
-// node is a node's name, like "G-01", or "Outer Heaven".
+// node is a node's name, like "G-01", or "Core Systems".
 (function (root, make) {
   if (typeof module === "object" && module.exports) module.exports = make();
   else root.FrontWar = make();
@@ -41,7 +41,7 @@
   const PALETTE = ["#ffb22e", "#ff4d4d", "#b48cff", "#1ff2ff", "#ff2fe0", "#ffe14a", "#ff8a3d", "#c7cfe0"];
   const DEFAULT_FRONTS = [{ id: "a", name: "Front 1", color: "#ffb22e", dir: 0, span: 90 }];
 
-  // The map: 7 rings of nodes around Outer Heaven. Seeded, so every copy draws the same map.
+  // The map: 7 rings of nodes around Core Systems. Seeded, so every copy draws the same map.
   const P = (deg, r) => { const a = ((deg - 90) * Math.PI) / 180; return [500 + Math.cos(a) * r, 500 + Math.sin(a) * r]; };
   const angDiff = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
   const GRAPH = (() => {
@@ -73,11 +73,12 @@
     const adj = nodes.map(() => []);
     for (const [a, b] of list) { adj[a].push(b); adj[b].push(a); }
     rings.forEach((ring, k) => ring.slice().sort((a, b) => nodes[a].deg - nodes[b].deg).forEach((id, i) => { nodes[id].name = `${"ABCDEFG"[k]}-${String(i + 1).padStart(2, "0")}`; }));
-    nodes[hq].name = "Outer Heaven";
+    nodes[hq].name = "Core Systems";
     return { nodes, edges: list, adj, hq, radii: RADII };
   })();
   const N = GRAPH.nodes, ADJ = GRAPH.adj, HQ = GRAPH.hq;
   const BY_NAME = Object.fromEntries(N.map((n, i) => [n.name.toLowerCase(), i]));
+  BY_NAME["outer heaven"] = HQ; // the centre's old name, so older moves and commands still work
   const nodeOf = (v) => (Number.isInteger(v) && v >= 0 && v < N.length ? v : BY_NAME[String(v ?? "").trim().toLowerCase()]);
 
   // ---- reading the state ----
