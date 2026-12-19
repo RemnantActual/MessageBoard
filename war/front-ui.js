@@ -24,12 +24,43 @@
 
   // ---- data ----
   let file = null, snap = null, locks = [], box = null, timer = 0, playing = 0;
+  // moves posted since the Action last saved front-moves.json, read straight from the War moves issue
+  let fresh = [], freshAt = 0, freshWait = 0, freshFor = null;
   const ui = { plan: (() => { try { return JSON.parse(store.get(PLAN) || "[]"); } catch { return []; } })(), useKey: false, pw: false, pick: null, amt: 25, edit: false, msg: "", msgOk: false, admin: false, login: null, signing: false, busy: false, level: "Normal", help: false, multi: false, group: [], rewind: null, front: null, more: {}, fine: {} };
   const pending = () => { try { return JSON.parse(store.get(PENDING) || "[]"); } catch { return []; } };
   const setPending = (list) => store.set(PENDING, list.length ? JSON.stringify(list) : null);
   const same = (a, b) => a[0] === b[0] && JSON.stringify(a[2] ?? {}) === JSON.stringify(b[2] ?? {});
+  // the saved moves up to the Action's 15-minute margin, then the comments from there on (none is in both)
+  const OVERLAP = 15 * 60000;
+  const cutOf = () => Date.parse(file?.at) - OVERLAP;
+  function movesFrom(comments) {
+    return comments.filter((c) => c.user?.login === ADMIN && Date.parse(c.created_at) > cutOf()).flatMap((c) => (c.body ?? "").split("\n").map((l) => l.trim()).filter((l) => l.startsWith("[")).map((l) => {
+      try { const [type, data] = JSON.parse(l); return typeof type === "string" && type !== "lock" && type !== "unlock" ? [type, c.created_at, data ?? {}] : null; } catch { return null; }
+    }).filter(Boolean));
+  }
+  // GitHub lets a visitor without a key read 60 times an hour, so without one this asks every 2 minutes at most
+  async function loadFresh() {
+    if (!file?.issue || !Number.isFinite(cutOf())) { fresh = []; return; }
+    const now = Date.now();
+    if (freshFor !== file.at) { fresh = []; freshAt = 0; freshFor = file.at; } // a newer save: start again from it
+    if (now < freshWait || now - freshAt < (key() ? 20000 : 120000)) return;
+    freshAt = now;
+    try {
+      const got = [];
+      for (let page = 1; page <= 10; page++) {
+        const res = await fetch(`https://api.github.com/repos/${REPO}/issues/${file.issue}/comments?since=${new Date(cutOf()).toISOString()}&per_page=100&page=${page}`, { cache: "no-cache", headers: { Accept: "application/vnd.github+json", ...(key() ? { Authorization: `Bearer ${key()}` } : {}) } });
+        if (!res.ok) { if (res.status === 403 || res.status === 429) freshWait = now + 10 * 60000; return; }
+        const batch = await res.json();
+        got.push(...batch);
+        if (batch.length < 100) break;
+      }
+      fresh = movesFrom(got);
+    } catch { /* offline: keep what we have */ }
+  }
+
   function allMoves() {
-    const saved = file?.moves ?? [];
+    const cut = cutOf();
+    const saved = Number.isFinite(cut) && fresh.length ? [...(file?.moves ?? []).filter((m) => Date.parse(m[1]) <= cut), ...fresh.filter((m) => Date.parse(m[1]) > cut)] : file?.moves ?? [];
     // a pending move is done once the saved file has it: same move, same comment time (GitHub's, kept when it
     // was sent). Each saved move ticks off one pending move, so two identical moves both count until both are saved.
     const used = new Set();
@@ -56,6 +87,7 @@
     } catch { /* offline: keep what we have */ }
     try { const res = await fetch("data/front-locks.json", { cache: "no-cache" }); if (res.ok) locks = (await res.json()).locks ?? []; } catch { /* keep */ }
     try { const res = await fetch("data/front-snap.json", { cache: "no-cache" }); if (res.ok) snap = await res.json(); } catch { /* replay from the start instead */ }
+    await loadFresh();
   }
 
   // ---- admin passwords ----
