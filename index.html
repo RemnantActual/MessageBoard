@@ -491,6 +491,10 @@ details .old { padding: 18px 0; border-bottom: 1px solid var(--rule); }
 .fw-log p span { display: inline-block; width: 9.5em; color: #5d6b65; }
 .fw-foot { text-align: right; }
 .fw-sign p:not(.k) { margin: 0; }
+.fw-plan { border: 1px dashed #7a3a3a; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.fw-plan-row { font: 15px var(--mono); }
+.fw-plan-row > span:not(.fw-dot) { flex: 1 1 140px; }
+.fw .btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .fw-pw { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .fw-pw-name { flex: 1 1 160px; font: 15px var(--mono); }
 .fw .alarm { animation: fw-alarm 1.4s ease-in-out infinite; }
@@ -952,7 +956,7 @@ function showWar() {
   if (window.FrontWarUI) return go();
   if (document.getElementById("fw-script")) return;
   const add = (id, src, then) => { const s = document.createElement("script"); s.id = id; s.src = src; s.onload = then; s.onerror = () => { s.remove(); box.innerHTML = '<p class="note">The war didn\'t load. Check your connection and open the tab again.</p>'; }; document.head.append(s); };
-  add("fw-rules", "war/front.js?v=3", () => add("fw-script", "war/front-ui.js?v=4", go));
+  add("fw-rules", "war/front.js?v=3", () => add("fw-script", "war/front-ui.js?v=5", go));
 }
 
 renderOrders([]); // so the bar is there from the start

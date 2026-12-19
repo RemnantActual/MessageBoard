@@ -13,7 +13,7 @@
   const W = window.FrontWar;
   const REPO = "RemnantActual/MessageBoard", ADMIN = "RemnantActual", MOVES_TITLE = "War moves";
   const DISCORD_URL = "https://discord.gg/By6V7quSFK"; // where players send troops (CCN's /send)
-  const KEY = "fw-key", PENDING = "fw-pending", WHO = "fw-who";
+  const KEY = "fw-key", PENDING = "fw-pending", WHO = "fw-who", PLAN = "fw-plan";
   const ITER = 600000; // PBKDF2 rounds: slows down guessing a password from its public locked copy
   const N = W.GRAPH.nodes, ADJ = W.GRAPH.adj, HQ = W.GRAPH.hq, P = W.P;
   const OURS = "#4ef08a", RED = "#ff6b6b", EDIT = "#ffd27a", GREY = "#8e9b96";
@@ -24,7 +24,7 @@
 
   // ---- data ----
   let file = null, locks = [], box = null, timer = 0;
-  const ui = { useKey: false, pw: false, pick: null, amt: 25, edit: false, msg: "", msgOk: false, admin: false, login: null, signing: false, busy: false, level: "Normal" };
+  const ui = { plan: (() => { try { return JSON.parse(store.get(PLAN) || "[]"); } catch { return []; } })(), useKey: false, pw: false, pick: null, amt: 25, edit: false, msg: "", msgOk: false, admin: false, login: null, signing: false, busy: false, level: "Normal" };
   const pending = () => { try { return JSON.parse(store.get(PENDING) || "[]"); } catch { return []; } };
   const setPending = (list) => store.set(PENDING, list.length ? JSON.stringify(list) : null);
   const same = (a, b) => a[0] === b[0] && JSON.stringify(a[2] ?? {}) === JSON.stringify(b[2] ?? {});
@@ -100,10 +100,22 @@
     const c = await post([type, data]);
     if (c) { setPending([...pending(), [type, c.created_at, data]]); say("Sent. Everyone sees it in a few minutes, once GitHub has saved it.", true); }
   }
+  // several readied moves go up as one comment, one move per line, so they land together
+  async function push() {
+    if (!ui.admin || ui.busy || !ui.plan.length) return;
+    const { s } = state(); if (!s) return say("Start a war first.");
+    const test = structuredClone(s), at = new Date().toISOString(), lines = ui.plan.map((p) => [p.type, p.type === "place" ? { node: p.node, front: p.front, n: p.n } : { node: p.node, n: p.n }]);
+    for (const [type, data] of lines) { const why = W.apply(test, [type, at, data]); if (why) return say(`${data.node}: ${why} Fix or remove it, then push again.`); }
+    const c = await post(lines);
+    if (c) { setPending([...pending(), ...lines.map(([type, data]) => [type, c.created_at, data])]); setPlan([]); say(`Pushed ${lines.length} move${lines.length > 1 ? "s" : ""} together. Everyone sees them in a few minutes.`, true); }
+  }
+  function setPlan(list) { ui.plan = list; store.set(PLAN, list.length ? JSON.stringify(list) : null); render(); }
+  // add to the readied moves; the same node, front and kind replaces the earlier one
+  function ready(entry) { setPlan([...ui.plan.filter((p) => !(p.node === entry.node && p.type === entry.type && p.front === entry.front)), entry]); }
   async function post(line, done) {
     ui.busy = true; say("Sending…", true);
     let c = null;
-    try { const n = await movesIssue(); c = await gh(`/repos/${REPO}/issues/${n}/comments`, { method: "POST", body: JSON.stringify({ body: JSON.stringify(line) }) }); if (done) say(done, true); }
+    try { const n = await movesIssue(); c = await gh(`/repos/${REPO}/issues/${n}/comments`, { method: "POST", body: JSON.stringify({ body: (Array.isArray(line[0]) ? line : [line]).map((l) => JSON.stringify(l)).join("\n") }) }); if (done) say(done, true); }
     catch (e) { say(e.message); }
     ui.busy = false; render();
     return c;
@@ -204,6 +216,7 @@
     const { FR, fn } = v;
     return `<section class="hud pad fw-admin"><div class="row sb"><p class="k slash">Enemy command <span class="red">· admins only</span></p><p class="k">${FR.map((f) => `${esc(f.name)} ${W.spare(s, f.id)}/${s.total[f.id]}`).join(" · ")}</p></div>
       <div class="row"><span class="k">Major order</span><span class="fw-orders">${s.orders.length ? esc(s.orders.map(v.objText).join(" · ")) : "None yet. Tap any node and add it."}</span>${s.orders.length ? `<button class="btn" data-act="clearorders">Clear</button>` : ""}</div>
+      ${planPanel(s, v)}
       <div class="row"><button class="btn" data-act="${s.paused ? "resume" : "pause"}" aria-pressed="${s.paused}">${s.paused ? "Resume" : "Pause"}</button><button class="btn" style="--c:${EDIT}" data-act="edit" aria-pressed="${ui.edit}">${ui.edit ? "Edit board: on" : "Edit board"}</button><button class="btn" style="--c:${RED};color:#ff8a8a" data-act="end">End war</button></div>
       ${ui.edit ? `<div class="fw-edit"><p class="k" style="color:${EDIT}">Edit board on: tap any node to set its owner, health and troops. Rules off, nothing in the log.</p>
         <div class="row"><span class="k">Player pool</span><button class="btn" data-act="pool" data-n="-10">−10</button><button class="btn" data-act="pool" data-n="10">+10</button>${FR.map((f) => `<span class="k">${esc(f.name)} bank</span><button class="btn" data-act="bank" data-f="${esc(f.id)}" data-n="-10">−10</button><button class="btn" data-act="bank" data-f="${esc(f.id)}" data-n="10">+10</button>`).join("")}</div></div>` : ""}
@@ -221,6 +234,15 @@
       <label class="row"><span class="k lab">Width</span><input type="range" min="30" max="150" step="5" value="${f.span}" data-act="span" data-f="${id}"><span class="k val" data-out>${f.span}°</span></label>
       <p class="k">${f.on ? `${mine} nodes in its region · ${s.own.filter((o, i) => o === "f" && s.of[i] === f.id).length} held · ${W.spare(s, f.id)} banked` : "Off: not in this war. Its settings are kept."}</p>
     </div>`;
+  }
+  function planPanel(s, v) {
+    if (!ui.plan.length) return `<p class="k">Ready several moves to push them together: tap a node, then “+ Ready”.</p>`;
+    const per = {}; for (const p of ui.plan) if (p.type === "place") per[p.front] = (per[p.front] ?? 0) + p.n;
+    const over = Object.entries(per).filter(([f, n]) => n > W.spare(s, f));
+    return `<div class="fw-plan"><div class="row sb"><p class="k slash">Ready to push · ${ui.plan.length} move${ui.plan.length > 1 ? "s" : ""}</p><p class="k">${Object.entries(per).map(([f, n]) => `${esc(v.fn(f))} ${n} of ${W.spare(s, f)} banked`).join(" · ")}</p></div>
+      ${ui.plan.map((p, k) => `<div class="row fw-plan-row" style="--c:${p.type === "place" ? v.fc(p.front) : RED}"><span class="fw-dot"></span><button class="link" data-act="planpick" data-k="${k}">${esc(p.node)}</button><span>${p.type === "place" ? `${esc(v.fn(p.front))} moves ${p.n} on` : `pull ${p.n} off`}</span><button class="btn" data-act="planminus" data-k="${k}" aria-label="10 fewer">−10</button><button class="btn" data-act="planplus" data-k="${k}" aria-label="10 more">+10</button><button class="btn" style="--c:${RED}" data-act="planrm" data-k="${k}" aria-label="Remove">✕</button></div>`).join("")}
+      ${over.length ? `<p class="fw-msg">${over.map(([f]) => `${esc(v.fn(f))} hasn't banked that many.`).join(" ")}</p>` : ""}
+      <div class="row"><button class="btn solid" style="--c:${RED}" data-act="push"${over.length ? " disabled" : ""}>Push all ${ui.plan.length}</button><button class="btn" data-act="planclear">Clear</button></div></div>`;
   }
   function pwPanel() {
     return `<details${ui.pw ? " open" : ""} data-act="pwbox"><summary class="k">Admin passwords (${locks.length})</summary><div class="fw-pw">
@@ -252,6 +274,7 @@
     const hq = `<g class="fw-node" data-node="${HQ}" tabindex="0" role="button" aria-label="Outer Heaven"><circle cx="500" cy="500" r="60" fill="#020604" stroke="${hqCol}" stroke-opacity=".6" stroke-width="${ui.pick === HQ ? 4 : 2}"/>${hl > 0 ? `<circle cx="500" cy="500" r="66" fill="none" stroke="${colOf(HQ)}" stroke-width="4" stroke-dasharray="${f1((hc * hl) / 100)} ${f1(hc)}" transform="rotate(-90 500 500)"/>` : ""}<use href="#fw-logo" x="442" y="442" width="116" height="116" style="color:${hqCol};filter:drop-shadow(0 0 6px ${hqCol})"/></g><text x="500" y="592" class="fw-hq" fill="${hqCol}">OUTER HEAVEN</text>`;
     const marks = [
       ...ids.filter((i) => (rate(i) > 0 || s.hp[i] < 100) && !orderAt(i)).map((i) => mark(i, colOf(i), "6 5", rate(i) > 0 ? "ping" : "", `${Math.ceil(s.hp[i])} HP`)),
+      ...ui.plan.map((p) => { const i = W.nodeOf(p.node); return i == null ? "" : mark(i, p.type === "place" ? fc(p.front) : RED, "3 4", "", `${p.type === "place" ? "+" : "−"}${p.n} READY`); }),
       ...open.map((o) => mark(o.node, "#fff", "", "ping", `${o.kind === "take" ? "▲ TAKE" : "■ HOLD"}${s.hp[o.node] < 100 ? ` ${Math.ceil(s.hp[o.node])}` : ""}`))
     ].join("");
     const counts = ids.filter((i) => s.them[i] > 0).map((i) => { const t = String(s.them[i]), w = 10 + t.length * 9, y = N[i].y - (i === HQ ? 78 : 30), c = fc(s.tf[i]); return `<g pointer-events="none"><rect x="${f1(N[i].x - w / 2)}" y="${f1(y)}" width="${w}" height="20" fill="#000" stroke="${c}" stroke-width="1.5"/><text x="${f1(N[i].x)}" y="${f1(y + 15)}" class="fw-count" fill="${c}">${t}</text></g>`; }).join("");
@@ -294,8 +317,9 @@
         + v.FR.filter((f) => !(own === "f" && s.of[sel] === f.id)).map((f) => btn(`Give to ${esc(f.name)}`, f.color, "own", ` data-f="${esc(f.id)}"`)).join("")
         + btn("HP −25", EDIT, "hp", ' data-n="-25"') + btn("HP +25", EDIT, "hp", ' data-n="25"') + btn("Troops −10", EDIT, "troops", ' data-n="-10"') + btn("Troops +10", EDIT, "troops", ' data-n="10"');
     } else if (A && max) {
-      acts = fronts.map((f, _, all) => btn(`${all.length > 1 ? `${esc(fn(f))}: move` : "Move"} <span data-amt>${amt}</span>${all.length > 1 ? "" : " here"}`, all.length > 1 ? fc(f) : RED, "place", ` data-f="${esc(f)}"`)).join("")
-        + (s.them[sel] ? btn(`Pull <span data-amt>${amt}</span> off`, RED, "pull") : "");
+      acts = fronts.map((f, _, all) => btn(`${all.length > 1 ? `${esc(fn(f))}: move` : "Move"} <span data-amt>${amt}</span>${all.length > 1 ? "" : " here"}`, all.length > 1 ? fc(f) : RED, "place", ` data-f="${esc(f)}"`)
+          + btn(`+ Ready ${all.length > 1 ? `${esc(fn(f))} ` : ""}<span data-amt>${amt}</span>`, all.length > 1 ? fc(f) : RED, "readyplace", ` data-f="${esc(f)}"`)).join("")
+        + (s.them[sel] ? btn(`Pull <span data-amt>${amt}</span> off`, RED, "pull") + btn(`+ Ready pull <span data-amt>${amt}</span>`, RED, "readypull") : "");
     } else if (!A && canSend && max) {
       acts = btn(`Copy send command: /send ${N[sel].name} <span data-amt>${amt}</span>`, OURS, "copy") + (DISCORD_URL ? `<a class="btn" href="${esc(DISCORD_URL)}" target="_blank" rel="noopener">Open Discord</a>` : "");
     }
@@ -387,6 +411,13 @@
       case "own": return move("own", { node, front: f || null });
       case "hp": return move("hp", { node, hp: Math.min(100, Math.max(1, s.hp[ui.pick] + n)) });
       case "troops": return move("troops", { node, n });
+      case "readyplace": { const others = ui.plan.filter((p) => p.type === "place" && p.front === f && p.node !== node).reduce((a, p) => a + p.n, 0), n2 = Math.min(amt(), W.spare(s, f) - others); if (n2 < 1) return say(`${s.fronts.find((x) => x.id === f)?.name} has nothing left to ready.`); ui.msg = ""; return ready({ type: "place", node, front: f, n: n2 }); }
+      case "readypull": ui.msg = ""; return ready({ type: "pull", node, n: Math.min(amt(), s.them[ui.pick]) });
+      case "planrm": return setPlan(ui.plan.filter((_, k) => k !== Number(t.dataset.k)));
+      case "planclear": return setPlan([]);
+      case "planplus": case "planminus": return setPlan(ui.plan.map((p, k) => (k === Number(t.dataset.k) ? { ...p, n: Math.max(1, p.n + (a === "planplus" ? 10 : -10)) } : p)));
+      case "planpick": ui.pick = W.nodeOf(ui.plan[Number(t.dataset.k)].node); return render();
+      case "push": return push();
       case "place": return move("place", { node, front: f, n: Math.min(amt(), W.spare(s, f)) });
       case "pull": return move("pull", { node, n: Math.min(amt(), s.them[ui.pick]) });
       case "order": return move("order", { node });
