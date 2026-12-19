@@ -30,8 +30,15 @@
   const same = (a, b) => a[0] === b[0] && JSON.stringify(a[2] ?? {}) === JSON.stringify(b[2] ?? {});
   function allMoves() {
     const saved = file?.moves ?? [];
-    // a pending move is done once the saved file has the same move from about when it was sent
-    const left = pending().filter((p) => Date.now() - Date.parse(p[1]) < 30 * 60000 && !saved.some((m) => same(m, p) && Math.abs(Date.parse(m[1]) - Date.parse(p[1])) < 10 * 60000));
+    // a pending move is done once the saved file has it: same move, same comment time (GitHub's, kept when it
+    // was sent). Each saved move ticks off one pending move, so two identical moves both count until both are saved.
+    const used = new Set();
+    const left = pending().filter((p) => {
+      if (Date.now() - Date.parse(p[1]) >= 30 * 60000) return false;
+      const k = saved.findIndex((m, i) => !used.has(i) && same(m, p) && Date.parse(m[1]) === Date.parse(p[1]));
+      if (k < 0) return true;
+      used.add(k); return false;
+    });
     setPending(left);
     return { moves: [...saved, ...left], waiting: left.length };
   }
@@ -110,8 +117,13 @@
     if (c) { setPending([...pending(), ...lines.map(([type, data]) => [type, c.created_at, data])]); setPlan([]); say(`Pushed ${lines.length} move${lines.length > 1 ? "s" : ""} together. Everyone sees them in a few minutes.`, true); }
   }
   function setPlan(list) { ui.plan = list; store.set(PLAN, list.length ? JSON.stringify(list) : null); render(); }
-  // add to the readied moves; the same node, front and kind replaces the earlier one
-  function ready(entry) { setPlan([...ui.plan.filter((p) => !(p.node === entry.node && p.type === entry.type && p.front === entry.front)), entry]); }
+  // add to the readied moves; readying the same node, front and kind again adds to it
+  const sameEntry = (p, e) => p.node === e.node && p.type === e.type && p.front === e.front;
+  function ready(entry) {
+    const had = ui.plan.find((p) => sameEntry(p, entry));
+    if (had) { setPlan(ui.plan.map((p) => (p === had ? { ...p, n: entry.n } : p))); return say(`${entry.node}: ${entry.type === "place" ? "+" : "−"}${entry.n} readied now.`, true); }
+    setPlan([...ui.plan, entry]);
+  }
   async function post(line, done) {
     ui.busy = true; say("Sending…", true);
     let c = null;
@@ -440,8 +452,17 @@
       case "own": return move("own", { node, front: f || null });
       case "hp": return move("hp", { node, hp: Math.min(100, Math.max(1, s.hp[ui.pick] + n)) });
       case "troops": return move("troops", { node, n });
-      case "readyplace": { const others = ui.plan.filter((p) => p.type === "place" && p.front === f && p.node !== node).reduce((a, p) => a + p.n, 0), n2 = Math.min(amt(), W.spare(s, f) - others); if (n2 < 1) return say(`${s.fronts.find((x) => x.id === f)?.name} has nothing left to ready.`); ui.msg = ""; return ready({ type: "place", node, front: f, n: n2 }); }
-      case "readypull": ui.msg = ""; return ready({ type: "pull", node, n: Math.min(amt(), s.them[ui.pick]) });
+      case "readyplace": {
+        const mine = ui.plan.filter((p) => p.type === "place" && p.front === f), others = mine.filter((p) => p.node !== node).reduce((x, p) => x + p.n, 0), here = mine.find((p) => p.node === node)?.n ?? 0;
+        const n2 = Math.min(here + amt(), W.spare(s, f) - others);
+        if (n2 <= here) return say(`${s.fronts.find((x) => x.id === f)?.name} has nothing left to ready.`);
+        ui.msg = ""; return ready({ type: "place", node, front: f, n: n2 });
+      }
+      case "readypull": {
+        const here = ui.plan.find((p) => p.type === "pull" && p.node === node)?.n ?? 0, n2 = Math.min(here + amt(), s.them[ui.pick]);
+        if (n2 <= here) return say(`All ${s.them[ui.pick]} troops on ${node} are already readied to pull.`);
+        ui.msg = ""; return ready({ type: "pull", node, n: n2 });
+      }
       case "planrm": return setPlan(ui.plan.filter((_, k) => k !== Number(t.dataset.k)));
       case "planclear": return setPlan([]);
       case "planplus": case "planminus": return setPlan(ui.plan.map((p, k) => (k === Number(t.dataset.k) ? { ...p, n: Math.max(1, p.n + (a === "planplus" ? 10 : -10)) } : p)));
