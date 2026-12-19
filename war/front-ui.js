@@ -3,7 +3,9 @@
 // the map is always what the rules say. Admin moves are posted as comments on the "War moves" issue
 // with the admin's own GitHub key (kept only in this browser); scripts/tick.js then saves them for everyone.
 // Until a move shows up in the saved file, this browser shows it as pending.
-// Players send troops in Discord through CCN's /war and its buttons; this page only points them there.
+// Players send troops in Discord through CCN's /war and its buttons. /war also hands Cognizants a link to
+// this page signed in (#war/signin/...): then they send and buy right here, through CCN's war web endpoint,
+// which runs the same checks as the buttons. The pass is CCN's; this page only keeps it in this browser.
 // Admin passwords: an admin signed in with the key can lock that key with a password ("lock" lines on the
 // War moves issue, saved to data/front-locks.json). Typing the password unlocks the key in the browser.
 // Anyone with a password can do whatever the key can, and a removed password still opens old copies:
@@ -26,7 +28,7 @@
   let file = null, snap = null, locks = [], box = null, timer = 0, playing = 0;
   // moves posted since the Action last saved front-moves.json, read straight from the War moves issue
   let fresh = [], freshAt = 0, freshWait = 0, freshFor = null;
-  const ui = { plan: (() => { try { return JSON.parse(store.get(PLAN) || "[]"); } catch { return []; } })(), useKey: false, pw: false, pick: null, amt: 25, edit: false, msg: "", msgOk: false, admin: false, login: null, signing: false, busy: false, level: "Normal", help: false, multi: false, group: [], rewind: null, front: null, more: {}, fine: {} };
+  const ui = { plan: (() => { try { return JSON.parse(store.get(PLAN) || "[]"); } catch { return []; } })(), useKey: false, pw: false, pick: null, amt: 25, edit: false, msg: "", msgOk: false, admin: false, login: null, signing: false, busy: false, level: "Normal", help: false, multi: false, group: [], rewind: null, front: null, more: {}, fine: {}, player: null, playerErr: "", buy: {} };
   const pending = () => { try { return JSON.parse(store.get(PENDING) || "[]"); } catch { return []; } };
   const setPending = (list) => store.set(PENDING, list.length ? JSON.stringify(list) : null);
   const same = (a, b) => a[0] === b[0] && JSON.stringify(a[2] ?? {}) === JSON.stringify(b[2] ?? {});
@@ -171,6 +173,65 @@
   }
   function say(text, ok = false) { ui.msg = text; ui.msgOk = ok; render(); }
 
+  // ---- players signed in from Discord ----
+  // { api, pass, name, exp }: api is CCN's endpoint, pass is what CCN signed. Only CCN can check the pass;
+  // the page reads its name and end time to show them, and a bad one is just refused by CCN.
+  const ME = "fw-me";
+  const urlText = (x) => new TextDecoder().decode(Uint8Array.from(atob(String(x).replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)));
+  const me = () => { try { const m = JSON.parse(store.get(ME) || "null"); return m && m.exp > Date.now() ? m : null; } catch { return null; } };
+  function signIn(code) {
+    try {
+      const { api, pass } = JSON.parse(urlText(code));
+      const body = JSON.parse(urlText(String(pass).split(".")[0]));
+      if (!/^https:\/\/[^/\s?#]+$/.test(api) || !(body.e > Date.now())) return false;
+      store.set(ME, JSON.stringify({ api, pass, name: String(body.n ?? "").slice(0, 32), exp: body.e }));
+      ui.player = null; ui.playerErr = "";
+      return true;
+    } catch { return false; }
+  }
+  async function ccn(path, body) {
+    const m = me();
+    if (!m) throw new Error("Your sign-in has run out. In the Discord, type /war and press Open the map signed in.");
+    let res;
+    try {
+      res = await fetch(m.api + path, { method: body ? "POST" : "GET", cache: "no-store", headers: { Authorization: `Bearer ${m.pass}`, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(15000) });
+    } catch { throw new Error("Can't reach CCN right now, so the bot may be offline. Send from /war in the Discord instead."); }
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) { store.set(ME, null); ui.player = null; }
+    if (!res.ok) throw new Error(data.error || `CCN answered ${res.status}.`);
+    return data;
+  }
+  let meAt = 0;
+  async function refreshMe(force = false) {
+    if (!me()) { ui.player = null; return; }
+    if (!force && Date.now() - meAt < 60000) return;
+    meAt = Date.now();
+    try { ui.player = await ccn("/me"); ui.playerErr = ""; } catch (e) { ui.player = null; ui.playerErr = e.message; }
+  }
+  async function playerAct(path, body) {
+    if (ui.busy) return;
+    ui.busy = true; say("Sending…", true);
+    try { const r = await ccn(path, body); ui.busy = false; say(r.text, r.ok); } catch (e) { ui.busy = false; say(e.message); }
+    await refreshMe(true); render();
+    setTimeout(() => load().then(render), 75000); // CCN posts within a minute; look for it after that
+  }
+  const signedIn = () => Boolean(me() && ui.player?.allowed && !ui.player.closed);
+  function playerPanel() {
+    const m = me();
+    if (!m) return "";
+    const p = ui.player, until = new Date(m.exp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const line = !p ? (ui.playerErr || "Checking with CCN…")
+      : !p.allowed ? "Sending and buying need Cognizants or above."
+      : p.closed ? p.closed
+      : `Free pool ${p.pool}${p.wait ? ` · you can send again in ${p.wait}s` : ""}. Pick a node to send troops there.`;
+    const buys = signedIn() ? (p.tokens || []).filter((t) => t.have > 0).map((t) => {
+      const max = Math.min(t.have, 100), n = Math.min(max, ui.buy[t.key] || 1);
+      return `<div class="row fw-amt" style="--c:${OURS}"><span class="k">${esc(t.label)} · ${t.troops} troops each · you have ${t.have}</span><input class="num" type="number" min="1" max="${max}" value="${n}" id="fw-buy-${esc(t.key)}" data-act="buyamt" data-k="${esc(t.key)}" aria-label="${esc(t.label)} tokens to spend"><button class="btn" style="--c:${OURS};border-color:${OURS};color:${OURS}" data-act="pbuy" data-k="${esc(t.key)}"><span>Buy</span></button></div>`;
+    }).join("") : "";
+    return `<section class="hud pad fw-me" style="--hl:${OURS}"><div class="row sb"><div><p class="k slash">Signed in from Discord</p><h3 class="h">${esc(m.name || "Member")}</h3></div><button class="btn" data-act="psignout"><span>Sign out</span></button></div>
+      <p class="k">${esc(line)} Signed in until ${esc(until)}.</p>${buys ? `<p class="k slash">Buy troops with tokens</p>${buys}` : ""}</section>`;
+  }
+
   // ---- drawing ----
   const hexPath = (x, y, r) => `M${Array.from({ length: 6 }, (_, k) => { const a = (Math.PI / 3) * k + Math.PI / 6; return `${f1(x + Math.cos(a) * r)} ${f1(y + Math.sin(a) * r)}`; }).join("L")}Z`;
   // the shield a front wears when players can't attack it: line art in currentColor, like the logo
@@ -200,7 +261,7 @@
       ${ui.help ? helpPanel(A) : ""}
       ${nowBox(v)}
       ${A ? adminPanel(s, v) : ""}
-      ${mapSvg(shown, v) + (s && !shown.never ? timeline(s) : "") + (ui.front && shown.fronts.some((f) => f.id === ui.front) ? frontPanel(shown, v, A) : selPanel(shown, v, A)) + (s ? logPanel(s) : "")}
+      ${mapSvg(shown, v) + (s && !shown.never ? timeline(s) : "") + (ui.front && shown.fronts.some((f) => f.id === ui.front) ? frontPanel(shown, v, A) : selPanel(shown, v, A)) + playerPanel() + (s ? logPanel(s) : "")}
       ${adminFooter()}
     </div>`;
     if (focus) document.getElementById(focus)?.focus({ preventScroll: true });
@@ -259,7 +320,7 @@
       ["The map", "Core Systems is in the centre. Green nodes are ours. Coloured ones belong to an enemy front, and each front attacks from its own side. The numbers over a node are enemy troops sitting on it."],
       ["How we lose ground", `Enemy troops on one of our nodes drain it by ${W.DRAIN} HP an hour each. At 0 HP the enemy takes it. Our nodes don't heal on their own.`],
       ["Earn troops", `Everyone shares one troop pool. Check-ins add ${e.checkin}, finished orders add ${e.order}, and each chat message adds ${e.chat}. Bought troops go in the pool too.`],
-      ["Send troops", "In the Discord, type /war and press Send troops. Pick a node from the list (most urgent first) and the amount it needs is filled in for you. The map updates a few minutes later."],
+      ["Send troops", "In the Discord, type /war and press Send troops. Pick a node from the list (most urgent first) and the amount it needs is filled in for you. Or press Open the map signed in: then tap a node here, pick how many and press Send. The map updates within a minute or two."],
       ["What a send does", `Each troop first knocks one enemy troop off the node, back to their bank. The rest hit an enemy node for ${W.HIT} HP each, or repair one of ours by ${W.HIT}. Anything not needed goes back in the pool.`],
       ["Where you can send", "To an enemy node that touches our ground, or to one of ours that is under attack or hurt. Nodes must touch: you can't jump over enemy ground."],
       ["Taking a node", `Knock an enemy node to 0 HP and it's ours. Enemy nodes heal ${W.REGEN} HP an hour while their troops sit on them, so hit fast. The "Right now" box tells you what matters most.`],
@@ -502,7 +563,9 @@
       : own === "u" ? (s.them[sel] ? "Send troops to knock theirs off; the rest repair it." : s.hp[sel] < 100 ? "Send troops to repair it." : border(sel) ? "Ours, on the front line." : "Ours, safe behind our lines.")
         : W.shielded(s, sel) ? `${fn(s.of[sel])} is shielded: it can't be attacked right now.` : s.atk[sel] > 0 ? `Two enemy fronts are fighting over it.${touching(sel) ? ` Send ${need(sel)} troops to take it while they're busy.` : ""}` : touching(sel) ? `Send ${need(sel)} troops to take it. Yours push theirs off first, then hit for ${f1(W.hitOn(s, sel))} HP each.` : "Behind enemy lines. Take a node next to it first.";
     const canSend = W.canSend(s, sel);
-    const max = s.war !== "on" || s.paused ? 0 : A ? (ui.edit ? 0 : Math.max(0, ...fronts.map((f) => W.spare(s, f)), s.them[sel] || 0)) : canSend ? Math.max(s.troops, need(sel)) : 0;
+    // a player signed in from Discord sends from here, up to the pool CCN says is free
+    const P1 = !A && signedIn() && canSend, pool = P1 ? ui.player.pool : s.troops;
+    const max = s.war !== "on" || s.paused ? 0 : A ? (ui.edit ? 0 : Math.max(0, ...fronts.map((f) => W.spare(s, f)), s.them[sel] || 0)) : P1 ? Math.min(9999, pool) : canSend ? Math.max(s.troops, need(sel)) : 0;
     const amt = Math.max(1, Math.min(ui.amt, max || 1));
     const hpC = s.hp[sel] < 40 ? RED : s.hp[sel] < 75 ? EDIT : OURS;
     const btn = (label, c, act, extra = "") => `<button class="btn" style="--c:${c};border-color:${c};color:${c}" data-act="${act}"${extra}><span>${label}</span></button>`;
@@ -517,11 +580,13 @@
           + btn(`+ Ready ${all.length > 1 ? `${esc(fn(f))} ` : ""}<span data-amt>${amt}</span>`, all.length > 1 ? fc(f) : RED, "readyplace", ` data-f="${esc(f)}"`)).join("")
         + (s.them[sel] ? btn(`Pull <span data-amt>${amt}</span> off`, RED, "pull") + btn(`+ Ready pull <span data-amt>${amt}</span>`, RED, "readypull") : "")
         + (s.atk[sel] ? btn(`Call off ${esc(fn(s.af[sel]))}'s attack`, fc(s.af[sel]), "pullatk", ` data-f="${esc(s.af[sel])}"`) : "");
+    } else if (P1) {
+      acts = max ? btn(`Send <span data-amt>${amt}</span> troops`, OURS, "psend") + (ui.player.wait ? `<span class="k">You can send again in ${ui.player.wait}s.</span>` : "") : `<span class="k">The pool is empty. Buy troops below, or earn them in the Discord.</span>`;
     } else if (!A && canSend && max) {
       acts = DISCORD_URL ? `<a class="btn solid" style="--c:${OURS}" href="${esc(DISCORD_URL)}" target="_blank" rel="noopener"><span>Send from Discord</span></a>` : "";
     }
     if (A && s.war === "on") acts += btn(orderAt(sel) ? "Take off major order" : own === "f" ? "Add to major order: take" : "Add to major order: hold", "#fff", "order");
-    const picker = A && max ? `<div class="row fw-amt" style="--c:${A ? RED : OURS}"><span class="k">Troops</span><input type="range" min="1" max="${max}" step="1" value="${amt}" data-act="amt" aria-label="How many troops"><input class="num" type="number" min="1" max="${max}" value="${amt}" data-act="amt" aria-label="How many troops"><span class="k">${A ? `of ${max}` : `pool ${s.troops}`}</span>${[10, 50, 100].filter((n) => n < max).map((n) => `<button class="btn" data-act="setamt" data-n="${n}">${n}</button>`).join("")}${!A ? `<button class="btn" data-act="setamt" data-n="${need(sel)}">Enough</button>` : `<button class="btn" data-act="setamt" data-n="${max}">All</button>`}</div>` : "";
+    const picker = (A || P1) && max ? `<div class="row fw-amt" style="--c:${A ? RED : OURS}"><span class="k">Troops</span><input type="range" min="1" max="${max}" step="1" value="${amt}" data-act="amt" aria-label="How many troops"><input class="num" type="number" min="1" max="${max}" value="${amt}" data-act="amt" aria-label="How many troops"><span class="k">${A ? `of ${max}` : `pool ${pool}`}</span>${[10, 50, 100].filter((n) => n < max).map((n) => `<button class="btn" data-act="setamt" data-n="${n}">${n}</button>`).join("")}${!A ? `<button class="btn" data-act="setamt" data-n="${Math.min(need(sel), max)}">Enough</button>` : `<button class="btn" data-act="setamt" data-n="${max}">All</button>`}</div>` : "";
     return `<section class="hud pad fw-sel" style="--hl:${color}">
       <div class="row sb"><div><p class="k slash">Selected node</p><h3 class="h">${esc(N[sel].name)}</h3></div><div class="row"><span class="tag" style="color:${color}">${W.shielded(s, sel) ? shieldIcon("fw-shield-ico sm") : ""}${own === "f" ? esc(fn(s.of[sel])) : A ? "Players" : "Ours"}</span>${A ? multiBtn() : ""}</div></div>
       <div class="stats"><div class="stat"><p class="k">Health</p><p class="v">${Math.ceil(s.hp[sel])}</p><div class="seg thin" style="--c:${hpC}"><i style="width:${s.hp[sel]}%"></i></div></div>
@@ -529,7 +594,7 @@
         <div class="stat"><p class="k">Status</p><p class="v sm">${status}</p></div>
         <div class="stat"><p class="k">Major order</p><p class="v sm">${orderAt(sel) ? (orderAt(sel).kind === "take" ? "Take" : "Hold") : "—"}</p></div></div>
       <p class="fw-hint">${esc(hint)}</p>${A ? "" : msgLine()}${picker}<div class="row">${acts}</div>
-      ${!A && canSend ? `<p class="k">In the Discord, type /war, press Send troops and pick ${esc(N[sel].name)} from the list. It shows up here a few minutes later. The pool has ${s.troops} troops${s.troops < need(sel) && s.own[sel] === "f" ? `; taking it needs ${need(sel)}` : ""}.</p>` : ""}
+      ${!A && canSend && !P1 ? `<p class="k">In the Discord, type /war, press Send troops and pick ${esc(N[sel].name)} from the list, or press Open the map signed in to send from here. It shows up here a few minutes later. The pool has ${s.troops} troops${s.troops < need(sel) && s.own[sel] === "f" ? `; taking it needs ${need(sel)}` : ""}.</p>` : ""}
     </section>`;
   }
 
@@ -672,6 +737,9 @@
       case "unfront": { const fr = s.fronts.find((x) => x.id === f); return move("unfront", { id: f }, `Remove ${fr.name} for good?`); }
       case "color": return move("front", { id: f, color: t.dataset.v });
       case "setamt": ui.amt = n; return render();
+      case "psend": return node && playerAct("/send", { node, n: amt() });
+      case "pbuy": { const k = t.dataset.k; return playerAct("/buy", { token: k, amount: Math.max(1, Math.round(Number(box.querySelector(`#fw-buy-${k}`)?.value) || 1)) }); }
+      case "psignout": store.set(ME, null); ui.player = null; ui.playerErr = ""; return say("Signed out. Open the map from /war in the Discord to sign in again.", true);
       case "own": return move("own", { node, front: f || null });
       case "hp": return move("hp", { node, hp: Math.min(100, Math.max(1, s.hp[ui.pick] + n)) });
       case "troops": return move("troops", { node, n });
@@ -699,6 +767,7 @@
   }
   function onInput(e) {
     const t = e.target, a = t.dataset.act;
+    if (a === "buyamt") ui.buy[t.dataset.k] = Math.max(1, Math.round(Number(t.value)) || 1);
     if (a === "amt") {
       const n = Math.max(1, Math.min(Number(t.max), Math.round(Number(t.value)) || 1)); ui.amt = n;
       box.querySelectorAll(".fw-amt input").forEach((x) => { if (x !== t) x.value = n; });
@@ -726,13 +795,21 @@
   function onToggle(e) { if (e.target.matches?.('details[data-act="fronts"]')) ui.fronts = e.target.open; if (e.target.matches?.('details[data-act="pwbox"]')) ui.pw = e.target.open; if (e.target.matches?.('details[data-act="more"]')) ui.more[e.target.dataset.f] = e.target.open; if (e.target.matches?.('details[data-act="fine"]')) ui.fine[e.target.dataset.f] = e.target.open; }
 
   async function show(el, nodeName) {
+    // #war/signin/<code>: a link from /war. Keep the pass, then take it out of the address bar and history.
+    if (nodeName?.startsWith("signin/")) {
+      const ok = signIn(nodeName.slice(7));
+      history.replaceState(null, "", location.pathname + location.search + "#war");
+      nodeName = null;
+      ui.msg = ok ? "" : "That sign-in link didn't work or has run out. Get a new one from /war in the Discord.";
+      ui.msgOk = false;
+    }
     if (nodeName) { const i = W.nodeOf(nodeName); if (i != null) ui.pick = i; }
     if (box !== el) {
       box = el;
       el.addEventListener("click", onClick); el.addEventListener("input", onInput); el.addEventListener("change", onChange); el.addEventListener("keydown", onKey); el.addEventListener("toggle", onToggle, true);
     }
     if (key() && ui.login == null) { ui.adminName = store.get(WHO); await checkKey(); }
-    await load();
+    await Promise.all([load(), refreshMe(true)]);
     render();
     clearInterval(timer);
     // the clock runs here; new moves from GitHub are fetched every minute while the tab is open
@@ -740,6 +817,7 @@
     timer = setInterval(async () => {
       if (!/^#war(\/.*)?$/.test(location.hash) || document.hidden) return;
       if (++n % 2 === 0 || pending().length) await load();
+      await refreshMe(); // at most once a minute, for the free pool and the cooldown
       if (!box.contains(document.activeElement) || document.activeElement === document.body) render();
     }, 30000);
   }
