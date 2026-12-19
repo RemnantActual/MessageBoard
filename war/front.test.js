@@ -42,3 +42,25 @@ console.log('ALL OK');
   assert.equal(vw.nodes[e].send,true); assert.equal(vw.nodes[e].need,4+20); assert.equal(vw.nodes[g.hq].send,false); assert.equal(vw.nodes[nb].need,0);
   console.log('send/need', vw.nodes[e], vw.nodes.filter((n)=>n.send).length); }
 console.log('ALL OK (send)');
+// front v front: an attack plays out over hours, rolled the same on every replay
+{ const g=W.GRAPH, a=g.nodes.findIndex((n)=>n.name==="G-01"), b=g.adj[a].find((j)=>g.nodes[j].k===6) ?? g.adj[a].find((j)=>j!==g.hq);
+  const B=g.nodes[b].name, fr=[{id:"a",name:"Reds"},{id:"b",name:"Blues"}];
+  const base=[["start",at(0),{fronts:fr}],["own",at(0),{node:"G-01",front:"a"}],["own",at(0),{node:B,front:"b"}]];
+  const go=(extra,h)=>W.replay([...base,...extra],T0+h*H+60e3);
+  assert.deepEqual(W.attackersFor(go([],0),b),["a"]);
+  // weak attack into a held node: fails, but the defender takes damage
+  let s=go([["troops",at(0),{node:B,n:40}],["place",at(0),{node:B,front:"a",n:10}]],0);
+  assert.equal(s.atk[b],10); assert.equal(W.spare(s,"a"),Math.round(700*1)-10);
+  s=go([["troops",at(0),{node:B,n:40}],["place",at(0),{node:B,front:"a",n:10}]],30);
+  assert.equal(s.atk[b],0); assert.equal(s.own[b],"f"); assert.equal(s.of[b],"b");
+  const fail=s.feed.find((f)=>f.kind==="clash"&&/failed/.test(f.text)); assert.ok(fail); assert.match(fail.text,/lost \d+ troops there and it.s down to \d+ HP from 100/); console.log('fail:',fail.text);
+  // strong attack into an empty node: takes it
+  s=go([["place",at(0),{node:B,front:"a",n:120}]],30);
+  const win=s.feed.find((f)=>/took/.test(f.text)); assert.ok(win); assert.equal(s.of[b],"a"); assert.equal(s.tf[b],"a"); assert.equal(s.atk[b],0); console.log('win:',win.text);
+  // same every replay; pull calls it off
+  assert.deepEqual(go([["place",at(0),{node:B,front:"a",n:120}]],30).feed,s.feed);
+  s=go([["place",at(0),{node:B,front:"a",n:20}],["pull",at(0),{node:B,front:"a",n:20}]],3); assert.equal(s.atk[b],0); assert.equal(W.spare(s,"a"),700);
+  // the owner can't attack itself, and only one attacker at a time
+  assert.equal(W.attackersFor(go([["place",at(0),{node:B,front:"a",n:5}]],0),b).join(),"a");
+}
+console.log('ALL OK (battle)');

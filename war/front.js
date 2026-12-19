@@ -11,8 +11,9 @@
 //   ["earn", t, { kind: "checkin"|"order"|"chat", count? }]   player activity, from CCN
 //   ["earn", t, { kind: "buy", n, by? }]              troops a player bought, from CCN
 //   ["send", t, { node, n, by? }]                     players send troops from the pool at a node
-//   ["place", t, { node, front, n }]                  admin: a front moves banked troops onto a node
-//   ["pull", t, { node, n }]                          admin: troops off a node, back to their bank
+//   ["place", t, { node, front, n }]                  admin: a front moves banked troops onto a node; onto another
+//                                                     front's node next to its own, that's an attack (see BATTLE)
+//   ["pull", t, { node, n, front? }]                  admin: troops off a node, back to their bank; front = the attackers
 //   ["order", t, { node }]                            admin: add or remove a node from the major order
 //   ["clearorders", t]
 //   ["own", t, { node, front: id|null }]              admin, edit board: set a node's owner
@@ -37,6 +38,15 @@
   const DRAIN = 0.25; // health a player node loses per hour for each enemy troop on it
   const HIT = 2.5; // health an enemy node loses for each player troop that gets through
   const REGEN = 1; // health a node gets back per hour, only while its owner's troops sit on it and nothing hurts it
+  // Front against front: attackers sit on the other front's node and a battle is rolled every hour until the
+  // node falls (health 0) or the attackers are all knocked back to their bank. Each side's luck is 0.5 to 1.5,
+  // rolled from the war's start time, the hour and the node, so every replay rolls the same.
+  const BATTLE = {
+    hit: 0.5, // health off the node per attacking troop per hour (times luck)
+    kill: 0.08, // defenders knocked back per attacking troop per hour (times luck)
+    guard: 4, // the node fights back like this many extra defenders
+    back: 0.1 // attackers knocked back per defender (and guard) per hour (times luck)
+  };
   const FEED_MAX = 60, REJECT_MAX = 20;
   const PALETTE = ["#ffb22e", "#ff4d4d", "#b48cff", "#1ff2ff", "#ff2fe0", "#ffe14a", "#ff8a3d", "#c7cfe0"];
   const DEFAULT_FRONTS = [{ id: "a", name: "Front 1", color: "#ffb22e", dir: 0, span: 90 }];
@@ -92,19 +102,21 @@
     for (const f of fronts) { if (f.on === false) continue; const d = angDiff(N[i].deg, f.dir); if (d <= f.span / 2 && d < bd) { best = f.id; bd = d; } }
     return best;
   };
-  const spare = (s, f) => (s.total[f] ?? 0) - s.them.reduce((a, v, i) => a + (s.tf[i] === f ? v : 0), 0);
+  const spare = (s, f) => (s.total[f] ?? 0) - s.them.reduce((a, v, i) => a + (s.tf[i] === f ? v : 0), 0) - s.atk.reduce((a, v, i) => a + (s.af[i] === f ? v : 0), 0);
+  // fronts that can attack another front's node: one with ground next to it, if no other front is attacking it
+  const attackersFor = (s, i) => (s.own[i] !== "f" ? [] : ids(s).filter((f) => f !== s.of[i] && (s.af[i] == null || s.af[i] === f) && ADJ[i].some((j) => s.own[j] === "f" && s.of[j] === f)));
   const touching = (s, i) => s.own[i] === "f" && ADJ[i].some((j) => s.own[j] === "u");
   const edge = (i) => N[i].k === 6;
   const live = (s) => s.war === "on" && !s.paused;
   const rate = (s, i) => (s.own[i] === "u" ? s.them[i] * DRAIN : 0);
-  const heals = (s, i) => s.own[i] === "f" && s.them[i] > 0;
+  const heals = (s, i) => s.own[i] === "f" && s.them[i] > 0 && !s.atk[i];
   // where players can send: an enemy node next to ours, or one of ours that is under attack or hurt
   const canSend = (s, i) => i != null && (touching(s, i) || (s.own[i] === "u" && (s.them[i] > 0 || s.hp[i] < 100)));
   // which fronts can put troops on a node: an enemy node's owner; for a player node, any front next to it,
   // and on the outer edge the front whose region it is (any front, in the gaps between regions)
   const frontsFor = (s, i) => {
     if (i == null) return [];
-    if (s.own[i] === "f") return [s.of[i]];
+    if (s.own[i] === "f") return [s.of[i], ...attackersFor(s, i)];
     if (s.them[i]) return [s.tf[i]];
     const near = new Set(ADJ[i].filter((j) => s.own[j] === "f").map((j) => s.of[j]));
     if (edge(i)) { const r = regionOf(s.fronts, i); (r ? [r] : ids(s)).forEach((f) => near.add(f)); }
@@ -121,6 +133,7 @@
     const s = {
       war: "on", paused: false, started: t, level, now: t, hours: 0, nextHour: t + HOUR,
       own: N.map(() => "u"), of: N.map(() => null), hp: N.map(() => 100), them: N.map(() => 0), tf: N.map(() => null),
+      atk: N.map(() => 0), af: N.map(() => null), bat: N.map(() => null), // front-v-front: attackers, their front, the battle so far
       fronts, total: Object.fromEntries(fronts.map((f) => [f.id, Math.round(FRONT_TROOPS * LEVEL[level])])),
       troops: 0, orders: [], feed: [], rejected: [], stats: { earned: 0, sent: 0, taken: 0, lost: 0 }
     };
@@ -146,12 +159,38 @@
     }
   }
   function capture(s, i) {
-    const f = s.of[i]; s.own[i] = "u"; s.of[i] = null; s.them[i] = 0; s.tf[i] = null; s.hp[i] = 100; s.stats.taken++;
+    const f = s.of[i]; s.own[i] = "u"; s.of[i] = null; s.them[i] = 0; s.tf[i] = null; s.hp[i] = 100; s.stats.taken++; endBattle(s, i);
     say(s, "win", `Players took ${N[i].name} from ${name(s, f)}.`);
     settle(s, i, "take", "done", `Objective done: players took ${N[i].name}.`);
   }
+  const endBattle = (s, i) => { s.atk[i] = 0; s.af[i] = null; s.bat[i] = null; };
+  // a number from 0 to 1, the same on every replay for this war, hour, node and draw
+  function roll(s, i, k) {
+    let h = (Math.imul(s.started / 1000 | 0, 2654435761) ^ Math.imul(s.hours + 1, 40503) ^ Math.imul(i + 1, 2246822519) ^ Math.imul(k + 1, 3266489917)) >>> 0;
+    h = Math.imul(h ^ (h >>> 16), 2246822507) >>> 0; h = Math.imul(h ^ (h >>> 13), 3266489909) >>> 0; h = (h ^ (h >>> 16)) >>> 0;
+    return h / 4294967296;
+  }
+  function battle(s, i) {
+    const A = s.af[i], D = s.of[i], b = (s.bat[i] ??= { hours: 0, lostA: 0, lostD: 0, hp0: s.hp[i] });
+    const la = 0.5 + roll(s, i, 0), ld = 0.5 + roll(s, i, 1), a = s.atk[i], d = s.them[i];
+    const kd = Math.min(d, Math.round(a * BATTLE.kill * la)), ka = Math.min(a, Math.round((d + BATTLE.guard) * BATTLE.back * ld));
+    s.hp[i] = Math.max(0, Math.round((s.hp[i] - a * BATTLE.hit * la) * 10) / 10);
+    s.them[i] -= kd; s.atk[i] -= ka; b.hours++; b.lostA += ka; b.lostD += kd;
+    const where = N[i].name;
+    if (s.hp[i] <= 0) {
+      const left = s.atk[i];
+      s.of[i] = A; s.them[i] = left; s.tf[i] = A; s.hp[i] = 100; endBattle(s, i);
+      say(s, "clash", `${name(s, A)} took ${where} from ${name(s, D)} after ${b.hours}h of fighting. ${left} of its troops hold it.`);
+      return;
+    }
+    if (!s.atk[i]) {
+      endBattle(s, i);
+      say(s, "clash", `${name(s, A)}'s attack on ${where} failed after ${b.hours}h. ${name(s, D)} held it, but lost ${b.lostD} troop${b.lostD === 1 ? "" : "s"} there and it's down to ${Math.ceil(s.hp[i])} HP${b.hp0 > s.hp[i] ? ` from ${Math.ceil(b.hp0)}` : ""}.`);
+    }
+  }
   function hour(s) {
     s.hours++;
+    for (let i = 0; i < N.length; i++) if (s.atk[i] > 0 && s.own[i] === "f") battle(s, i);
     for (let i = 0; i < N.length; i++) {
       const r = rate(s, i);
       if (r > 0) s.hp[i] = Math.max(0, s.hp[i] - r);
@@ -175,6 +214,7 @@
     const all = N.map((n, i) => i), held = all.filter((i) => s.own[i] === "f" && s.of[i] === id), out = all.filter((i) => s.them[i] && s.tf[i] === id);
     for (const i of held) { s.own[i] = "u"; s.of[i] = null; s.hp[i] = 100; }
     for (const i of new Set([...held, ...out])) { s.them[i] = 0; s.tf[i] = null; }
+    for (const i of all) if (held.includes(i) || s.af[i] === id) endBattle(s, i);
     s.orders = s.orders.filter((o) => !held.includes(o.node) && !out.includes(o.node));
     return held.length;
   }
@@ -228,12 +268,23 @@
         if (!(n >= 1)) return "Place at least 1 troop.";
         if (!frontsFor(s, i).includes(d.front)) return `${name(s, d.front)} can't reach ${N[i].name}.`;
         if (spare(s, d.front) < n) return `${name(s, d.front)} has only ${spare(s, d.front)} troops banked.`;
+        if (s.own[i] === "f" && s.of[i] !== d.front) {
+          const more = s.atk[i] > 0; s.atk[i] += n; s.af[i] = d.front;
+          say(s, "clash", more ? `${name(s, d.front)} sent ${n} more troops into the fight for ${N[i].name}.` : `${name(s, d.front)} attacked ${N[i].name} (${name(s, s.of[i])}) with ${n} troops.`);
+          return;
+        }
         s.them[i] += n; s.tf[i] = d.front;
         say(s, "alert", s.own[i] === "u" ? `${name(s, d.front)} moved ${n} troops onto ${N[i].name}.` : `${name(s, d.front)} reinforced ${N[i].name} with ${n} troops.`);
         return;
       }
       case "pull": {
         if (!(n >= 1)) return "Pull at least 1 troop.";
+        if (d.front != null && d.front === s.af[i]) {
+          const k = Math.min(n, s.atk[i]); s.atk[i] -= k;
+          if (!s.atk[i]) endBattle(s, i);
+          say(s, "clash", s.atk[i] ? `${name(s, d.front)} pulled ${k} attackers back from ${N[i].name}.` : `${name(s, d.front)} called off its attack on ${N[i].name}.`);
+          return;
+        }
         if (!s.them[i]) return `No enemy troops on ${N[i].name}.`;
         const f = s.tf[i], k = Math.min(n, s.them[i]); s.them[i] -= k;
         if (!s.them[i] && s.own[i] === "u") s.tf[i] = null;
@@ -250,7 +301,7 @@
       case "clearorders": s.orders = []; say(s, "war", "Major order cleared."); return;
       case "own": {
         if (d.front != null && !ids(s).includes(d.front)) return "No such front.";
-        s.them[i] = 0; s.tf[i] = null; s.hp[i] = 100;
+        s.them[i] = 0; s.tf[i] = null; s.hp[i] = 100; endBattle(s, i);
         if (d.front != null && i !== HQ) { s.own[i] = "f"; s.of[i] = d.front; } else { s.own[i] = "u"; s.of[i] = null; }
         return;
       }
@@ -319,12 +370,12 @@
       level: s.level, hours: s.hours, troops: s.troops, fronts: s.fronts,
       banks: Object.fromEntries(s.fronts.map((f) => [f.id, { total: s.total[f.id], spare: spare(s, f.id) }])),
       // send: players can send troops there now; need: troops to take it (theirs) or clear and fully repair it (ours)
-      nodes: N.map((n, i) => ({ name: n.name, own: s.own[i] === "f" ? s.of[i] : "us", hp: s.hp[i], them: s.them[i], tf: s.tf[i], send: canSend(s, i), need: s.them[i] + Math.ceil((s.own[i] === "f" ? s.hp[i] : 100 - s.hp[i]) / HIT) })),
+      nodes: N.map((n, i) => ({ name: n.name, own: s.own[i] === "f" ? s.of[i] : "us", hp: s.hp[i], them: s.them[i], tf: s.tf[i], atk: s.atk[i], af: s.af[i], send: canSend(s, i), need: s.them[i] + Math.ceil((s.own[i] === "f" ? s.hp[i] : 100 - s.hp[i]) / HIT) })),
       orders: s.orders.map((o) => ({ node: N[o.node].name, kind: o.kind, state: o.state })), openOrders: open.length,
       feed: s.feed.map((f) => ({ ...f, at: new Date(f.at).toISOString() })), rejected: s.rejected.map((r) => ({ ...r, at: new Date(r.at).toISOString() })),
       stats: s.stats
     };
   }
 
-  return { HOUR, LEVEL, FRONT_TROOPS, EARN, DRAIN, HIT, REGEN, PALETTE, GRAPH, P, angDiff, nodeOf, regionOf, spare, canSend, frontsFor, replay, view, blank, apply, runTo };
+  return { HOUR, LEVEL, FRONT_TROOPS, EARN, DRAIN, HIT, REGEN, BATTLE, attackersFor, PALETTE, GRAPH, P, angDiff, nodeOf, regionOf, spare, canSend, frontsFor, replay, view, blank, apply, runTo };
 });

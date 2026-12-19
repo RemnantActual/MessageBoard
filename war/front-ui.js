@@ -178,7 +178,7 @@
     const need = (i) => Math.ceil(s.them[i] + s.hp[i] / W.HIT);
     const touching = (i) => s.own[i] === "f" && ADJ[i].some((j) => s.own[j] === "u");
     const border = (i) => s.own[i] === "u" && ADJ[i].some((j) => s.own[j] === "f");
-    const heals = (i) => s.own[i] === "f" && s.them[i] > 0;
+    const heals = (i) => s.own[i] === "f" && s.them[i] > 0 && !s.atk[i];
     const hurt = ids.filter((i) => s.own[i] === "u" && rate(i) > 0).sort((a, b) => toFall(a) - toFall(b));
     const st = (title, text, color, cls, stat, label, pct) => ({ title, text, color, cls, stat, label, pct });
     const blank = (title, text) => st(title, text, GREY, "", "", "", 0);
@@ -229,6 +229,7 @@
       ["You run the enemy", `Each front has ${W.FRONT_TROOPS} troops on Normal (fewer on Easy, more on Hard). Troops not on the map sit banked.`],
       ["Attack", "Tap a player node on your border, or on the outer edge in your front's direction, choose a front and amount, then Move. Pull takes troops back to the bank."],
       ["Ready, then push", "+ Ready lines up several moves. Select several lets you tap a group of nodes (or grab every node a front can hit) and ready the same amount on each. Push all sends them together, so players see them land at once."],
+      ["Front against front", "A front can attack another front's node next to its own: tap it and use Attack. The attackers sit on it and the fight is rolled every hour, with luck on both sides, until the node falls or the attackers are all knocked back. A failed attack still leaves damage and fewer defenders."],
       ["Orders and the board", "Tap any node, Core Systems included, to add it to the major order. Edit board sets owners, HP and troops by hand. Fronts lets you add, rename, recolour, turn off and aim fronts."]
     ];
     return `<section class="hud pad fw-help" aria-label="Tutorial">
@@ -313,7 +314,8 @@
     const hc = 2 * Math.PI * 66, hl = 100 - s.hp[HQ], hqCol = s.own[HQ] === "f" ? colOf(HQ) : OURS;
     const hq = `<g class="fw-node" data-node="${HQ}" tabindex="0" role="button" aria-label="Core Systems"><circle cx="500" cy="500" r="60" fill="#020604" stroke="${hqCol}" stroke-opacity=".6" stroke-width="${ui.pick === HQ ? 4 : 2}"/>${hl > 0 ? `<circle cx="500" cy="500" r="66" fill="none" stroke="${colOf(HQ)}" stroke-width="4" stroke-dasharray="${f1((hc * hl) / 100)} ${f1(hc)}" transform="rotate(-90 500 500)"/>` : ""}<use href="#fw-logo" x="442" y="442" width="116" height="116" style="color:${hqCol};filter:drop-shadow(0 0 6px ${hqCol})"/></g><text x="500" y="592" class="fw-hq" fill="${hqCol}">CORE SYSTEMS</text>`;
     const marks = [
-      ...ids.filter((i) => (rate(i) > 0 || s.hp[i] < 100) && !orderAt(i)).map((i) => mark(i, colOf(i), "6 5", rate(i) > 0 ? "ping" : "", `${Math.ceil(s.hp[i])} HP`)),
+      ...ids.filter((i) => s.atk[i] > 0 && !orderAt(i)).map((i) => mark(i, fc(s.af[i]), "2 3", "ping", `⚔ ${s.atk[i]} · ${Math.ceil(s.hp[i])} HP`)),
+      ...ids.filter((i) => (rate(i) > 0 || s.hp[i] < 100) && !orderAt(i) && !s.atk[i]).map((i) => mark(i, colOf(i), "6 5", rate(i) > 0 ? "ping" : "", `${Math.ceil(s.hp[i])} HP`)),
       ...ui.plan.map((p) => { const i = W.nodeOf(p.node); return i == null ? "" : mark(i, p.type === "place" ? fc(p.front) : RED, "3 4", "", `${p.type === "place" ? "+" : "−"}${p.n} READY`); }),
       ...open.map((o) => mark(o.node, "#fff", "", "ping", `${o.kind === "take" ? "▲ TAKE" : "■ HOLD"}${s.hp[o.node] < 100 ? ` ${Math.ceil(s.hp[o.node])}` : ""}`))
     ].join("");
@@ -364,13 +366,14 @@
     if (!has) return `<section class="hud pad"><div class="row sb"><div><p class="k slash">Selected node</p><h3 class="h">Tap a node on the map</h3></div>${A ? multiBtn() : ""}</div>${A ? "" : msgLine()}</section>`;
     const { fn, fc, colOf, need, toFall, touching, border, heals, orderAt } = v;
     const own = s.own[sel], fronts = W.frontsFor(s, sel), color = own === "f" ? colOf(sel) : OURS;
-    const status = toFall(sel) != null ? `Falls in ${toFall(sel)}h` : heals(sel) && s.hp[sel] < 100 ? `Healing ${W.REGEN}/h` : touching(sel) || border(sel) ? "On the front" : "Quiet";
+    const siege = s.atk[sel] > 0 ? `${fn(s.af[sel])} is attacking it with ${s.atk[sel]} troops. The fight is rolled every hour${s.bat[sel]?.hours ? ` (${s.bat[sel].hours}h so far)` : ""}.` : "";
+    const status = s.atk[sel] > 0 ? "Under attack" : toFall(sel) != null ? `Falls in ${toFall(sel)}h` : heals(sel) && s.hp[sel] < 100 ? `Healing ${W.REGEN}/h` : touching(sel) || border(sel) ? "On the front" : "Quiet";
     const hint = A
       ? (ui.edit ? "Edit board is on: the buttons below change this node directly."
         : own === "u" ? (fronts.length ? `Open to ${fronts.map(fn).join(", ")}${ADJ[sel].some((j) => s.own[j] === "f") ? "" : " from the map edge"}. Troops you move here wear it down ${W.DRAIN} HP/h each.` : "Behind player lines. Take a node next to it first, or come in from the outer edge.")
-          : `Players need ${need(sel)} troops to take it. Troops here soak up their hits${s.them[sel] ? ` and heal it ${W.REGEN} HP/h` : ""}.`)
+          : `Players need ${need(sel)} troops to take it. Troops here soak up their hits${heals(sel) ? ` and heal it ${W.REGEN} HP/h` : ""}.${siege ? ` ${siege}` : fronts.length > 1 ? ` ${fronts.slice(1).map(fn).join(", ")} can attack it from next door.` : ""}`)
       : own === "u" ? (s.them[sel] ? "Send troops to knock theirs off; the rest repair it." : s.hp[sel] < 100 ? "Send troops to repair it." : border(sel) ? "Ours, on the front line." : "Ours, safe behind our lines.")
-        : touching(sel) ? `Send ${need(sel)} troops to take it. Yours push theirs off first, then hit for ${W.HIT} HP each.` : "Behind enemy lines. Take a node next to it first.";
+        : s.atk[sel] > 0 ? `Two enemy fronts are fighting over it.${touching(sel) ? ` Send ${need(sel)} troops to take it while they're busy.` : ""}` : touching(sel) ? `Send ${need(sel)} troops to take it. Yours push theirs off first, then hit for ${W.HIT} HP each.` : "Behind enemy lines. Take a node next to it first.";
     const canSend = W.canSend(s, sel);
     const max = s.war !== "on" || s.paused ? 0 : A ? (ui.edit ? 0 : Math.max(0, ...fronts.map((f) => W.spare(s, f)), s.them[sel] || 0)) : canSend ? Math.max(s.troops, need(sel)) : 0;
     const amt = Math.max(1, Math.min(ui.amt, max || 1));
@@ -382,9 +385,11 @@
         + v.FR.filter((f) => !(own === "f" && s.of[sel] === f.id)).map((f) => btn(`Give to ${esc(f.name)}`, f.color, "own", ` data-f="${esc(f.id)}"`)).join("")
         + btn("HP −25", EDIT, "hp", ' data-n="-25"') + btn("HP +25", EDIT, "hp", ' data-n="25"') + btn("Troops −10", EDIT, "troops", ' data-n="-10"') + btn("Troops +10", EDIT, "troops", ' data-n="10"');
     } else if (A && max) {
-      acts = fronts.map((f, _, all) => btn(`${all.length > 1 ? `${esc(fn(f))}: move` : "Move"} <span data-amt>${amt}</span>${all.length > 1 ? "" : " here"}`, all.length > 1 ? fc(f) : RED, "place", ` data-f="${esc(f)}"`)
+      const verb = (f) => (own === "f" && f !== s.of[sel] ? "attack" : "move");
+      acts = fronts.map((f, _, all) => btn(`${all.length > 1 ? `${esc(fn(f))}: ${verb(f)}` : verb(f) === "attack" ? "Attack with" : "Move"} <span data-amt>${amt}</span>${all.length > 1 || verb(f) === "attack" ? "" : " here"}`, all.length > 1 ? fc(f) : RED, "place", ` data-f="${esc(f)}"`)
           + btn(`+ Ready ${all.length > 1 ? `${esc(fn(f))} ` : ""}<span data-amt>${amt}</span>`, all.length > 1 ? fc(f) : RED, "readyplace", ` data-f="${esc(f)}"`)).join("")
-        + (s.them[sel] ? btn(`Pull <span data-amt>${amt}</span> off`, RED, "pull") + btn(`+ Ready pull <span data-amt>${amt}</span>`, RED, "readypull") : "");
+        + (s.them[sel] ? btn(`Pull <span data-amt>${amt}</span> off`, RED, "pull") + btn(`+ Ready pull <span data-amt>${amt}</span>`, RED, "readypull") : "")
+        + (s.atk[sel] ? btn(`Call off ${esc(fn(s.af[sel]))}'s attack`, fc(s.af[sel]), "pullatk", ` data-f="${esc(s.af[sel])}"`) : "");
     } else if (!A && canSend && max) {
       acts = DISCORD_URL ? `<a class="btn solid" style="--c:${OURS}" href="${esc(DISCORD_URL)}" target="_blank" rel="noopener"><span>Send from Discord</span></a>` : "";
     }
@@ -522,6 +527,7 @@
       case "push": return push();
       case "place": return move("place", { node, front: f, n: Math.min(amt(), W.spare(s, f)) });
       case "pull": return move("pull", { node, n: Math.min(amt(), s.them[ui.pick]) });
+      case "pullatk": return move("pull", { node, front: f, n: s.atk[ui.pick] }, `Call off the attack on ${node}? All ${s.atk[ui.pick]} attackers go back to the bank.`);
       case "order": return move("order", { node });
     }
   }
