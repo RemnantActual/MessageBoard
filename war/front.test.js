@@ -11,6 +11,8 @@ assert.equal(s.of[e],'a');
 moves.push(["earn",at(11),{kind:"order"}],["earn",at(11),{kind:"chat",count:30}],["send",at(11.5),{node:en,n:100}]);
 s=W.replay(moves,T0+12*H); console.log('pool',s.troops,'own',s.own[e],'|',s.feed.slice(0,3).map(f=>f.text).join(' / '));
 assert.equal(s.own[e],'u'); assert.equal(s.troops,25+90-80);
+// bought troops land in the pool and say so in the feed
+{ const b=W.replay([["start",at(0)],["earn",at(1),{kind:"buy",n:100,by:"123"}],["earn",at(1),{kind:"buy",n:0}]],T0+2*H); assert.equal(b.troops,100); assert.equal(b.feed[0].text,'+100 troops to the player pool (bought).'); assert.equal(b.rejected.length,1); assert.equal(W.view(b).nodes[0].name,W.GRAPH.nodes[0].name); console.log('buy', b.feed[0].text, '| view name', W.view(b).nodes[0].name); }
 // rejected: send at unreachable inner node
 moves.push(["send",at(12),{node:"A-01",n:5}],["place",at(12),{node:"A-01",front:"a",n:5}],["bogus",at(12)],["send",at(12),{node:"Z-99",n:1}]);
 s=W.replay(moves,T0+13*H); console.log('rejected',s.rejected.map(r=>r.move+': '+r.why));
@@ -30,7 +32,7 @@ const p=N.findIndex(n=>n.k===6 && W.angDiff(n.deg,180)<20);
 moves.push(["order",at(43),{node:N[p].name}],["place",at(43),{node:N[p].name,front:"b",n:100}]);
 s=W.replay(moves,T0+48*H); console.log('order',s.orders, s.feed.slice(0,3).map(f=>f.text));
 // order of same-time moves keeps log order; moves after now ignored
-s=W.replay([["start",at(0)],["earn",at(1),{kind:"checkin"}],["earn",at(5),{kind:"checkin"}]],T0+2*H); assert.equal(s.troops,5);
+s=W.replay([["start",at(0)],["earn",at(1),{kind:"checkin"}],["earn",at(5),{kind:"checkin"}]],T0+2*H); assert.equal(s.troops,15);
 // view is JSON-able and small
 const v=JSON.stringify(W.view(s)); console.log('view bytes',v.length);
 console.log('ALL OK');

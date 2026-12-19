@@ -9,6 +9,7 @@
 //   ["start", t, { level?, fronts?, sample? }]       a new war; the board starts empty
 //   ["end", t]  ["pause", t]  ["resume", t]
 //   ["earn", t, { kind: "checkin"|"order"|"chat", count? }]   player activity, from CCN
+//   ["earn", t, { kind: "buy", n, by? }]              troops a player bought, from CCN
 //   ["send", t, { node, n, by? }]                     players send troops from the pool at a node
 //   ["place", t, { node, front, n }]                  admin: a front moves banked troops onto a node
 //   ["pull", t, { node, n }]                          admin: troops off a node, back to their bank
@@ -31,7 +32,8 @@
   const HOUR = 3600000;
   const LEVEL = { Easy: 0.6, Normal: 1, Hard: 1.6 };
   const FRONT_TROOPS = 700; // troops each front has for the whole war (times the level)
-  const EARN = { checkin: 5, order: 25, chat: 3 }; // troops each bit of player activity adds to the pool
+  const EARN = { checkin: 15, order: 25, chat: 3 }; // troops each bit of player activity adds to the pool
+  const BUY_MAX = 100000; // most troops one purchase can add
   const DRAIN = 0.25; // health a player node loses per hour for each enemy troop on it
   const HIT = 2.5; // health an enemy node loses for each player troop that gets through
   const REGEN = 1; // health a node gets back per hour, only while its owner's troops sit on it and nothing hurts it
@@ -191,6 +193,13 @@
       case "pause": s.paused = true; say(s, "war", "The war is paused."); return;
       case "resume": s.paused = false; say(s, "war", "The war is back on."); return;
       case "earn": {
+        if (d.kind === "buy") {
+          const n2 = int(d.n);
+          if (!(n2 >= 1 && n2 <= BUY_MAX)) return `Buy 1 to ${BUY_MAX} troops.`;
+          s.troops += n2; s.stats.earned += n2;
+          say(s, "earn", `+${n2} troops to the player pool (bought).`);
+          return;
+        }
         if (!EARN[d.kind]) return "Unknown activity.";
         const count = d.kind === "chat" ? Math.min(Math.max(int(d.count) || 1, 1), 500) : 1, add = EARN[d.kind] * count;
         s.troops += add; s.stats.earned += add;
@@ -308,7 +317,7 @@
       war: s.war, paused: s.paused, started: new Date(s.started).toISOString(), at: new Date(s.now).toISOString(), nextHour: new Date(s.nextHour).toISOString(),
       level: s.level, hours: s.hours, troops: s.troops, fronts: s.fronts,
       banks: Object.fromEntries(s.fronts.map((f) => [f.id, { total: s.total[f.id], spare: spare(s, f.id) }])),
-      nodes: N.map((n, i) => ({ own: s.own[i] === "f" ? s.of[i] : "us", hp: s.hp[i], them: s.them[i], tf: s.tf[i] })),
+      nodes: N.map((n, i) => ({ name: n.name, own: s.own[i] === "f" ? s.of[i] : "us", hp: s.hp[i], them: s.them[i], tf: s.tf[i] })),
       orders: s.orders.map((o) => ({ node: N[o.node].name, kind: o.kind, state: o.state })), openOrders: open.length,
       feed: s.feed.map((f) => ({ ...f, at: new Date(f.at).toISOString() })), rejected: s.rejected.map((r) => ({ ...r, at: new Date(r.at).toISOString() })),
       stats: s.stats
