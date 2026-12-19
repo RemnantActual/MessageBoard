@@ -21,15 +21,18 @@
 //   ["troops", t, { node, n }]                        admin, edit board: add (or remove, n < 0) troops
 //   ["hp", t, { node, hp }]                           admin, edit board: set a node's health
 //   ["pool", t, { n }]  ["bank", t, { front, n }]     admin: add to (or take from) the pool or a bank
-//   ["front", t, { id, name?, color?, dir?, span?, on?, shield?, friend? }]   admin: add a front or change one;
+//   ["front", t, { id, name?, color?, dir?, span?, on?, shield?, side? }]   admin: add a front or change one;
 //                                                     shield: players can't attack its nodes (they can still clear their own);
-//                                                     friend: an ally (see below), and it can change sides at any time
+//                                                     side: "enemy" (the default), "friend" or "neutral" (see below);
+//                                                     it can change at any time
 //   ["unfront", t, { id }]                            admin: remove a front for good
 //   ["say", t, { text }]                              admin: a line in the war log
 //   ["later", t, { id, at, moves: [[type, data], ...], label? }]   admin: moves that happen by themselves at "at"
 //   ["cancel", t, { id }]                             admin: drop a "later" that hasn't happened yet
 // A front can also have: shield, bio, a personality (attack, tough, heal) and auto (auto-pilot, see AUTO).
-// A friendly front (friend) fights on the players' side: it keeps its own ground, never moves onto players'
+// A neutral front fights nobody: it never moves onto players' nodes or attacks other fronts (auto-pilot does
+// nothing), and only holds its own ground. Players and enemy fronts can both attack and take its nodes.
+// A friendly front fights on the players' side: it keeps its own ground, never moves onto players'
 // nodes, and only attacks enemy fronts (on auto-pilot too); enemy fronts can still attack it. Players can't
 // attack it, but can send troops onto its nodes to knock back attackers and repair them, and its ground counts
 // as players' lines, so enemy nodes next to it can be attacked. Its nodes can be in a major order to hold, and
@@ -125,7 +128,11 @@
     return best;
   };
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-  const friend = (s, id) => id != null && frontById(s, id)?.friend === true;
+  const SIDES = ["enemy", "friend", "neutral"];
+  const sideOf = (s, id) => frontById(s, id)?.side ?? "enemy";
+  const friend = (s, id) => id != null && sideOf(s, id) === "friend";
+  const neutral = (s, id) => id != null && sideOf(s, id) === "neutral";
+  const fights = (s, id) => !neutral(s, id); // neutral fronts never attack anyone
   const allied = (s, i) => s.own[i] === "f" && friend(s, s.of[i]); // an ally's node
   const ours = (s, i) => s.own[i] === "u" || allied(s, i); // players' lines: their nodes and allies'
   const trait = (s, f, k) => frontById(s, f)?.[k] ?? 1;
@@ -134,12 +141,12 @@
   const spare = (s, f) => (s.total[f] ?? 0) - s.them.reduce((a, v, i) => a + (s.tf[i] === f ? v : 0), 0) - s.atk.reduce((a, v, i) => a + (s.af[i] === f ? v : 0), 0);
   // fronts that can attack another front's node: one with ground next to it, if no other front is attacking it
   // (allies don't attack each other)
-  const attackersFor = (s, i) => (s.own[i] !== "f" ? [] : ids(s).filter((f) => f !== s.of[i] && !(friend(s, f) && allied(s, i)) && (s.af[i] == null || s.af[i] === f) && ADJ[i].some((j) => s.own[j] === "f" && s.of[j] === f)));
+  const attackersFor = (s, i) => (s.own[i] !== "f" ? [] : ids(s).filter((f) => f !== s.of[i] && fights(s, f) && !(friend(s, f) && allied(s, i)) && (s.af[i] == null || s.af[i] === f) && ADJ[i].some((j) => s.own[j] === "f" && s.of[j] === f)));
   // an enemy node next to players' lines
   const touching = (s, i) => s.own[i] === "f" && !allied(s, i) && ADJ[i].some((j) => ours(s, j));
   const edge = (i) => N[i].k === 6;
   const live = (s) => s.war === "on" && !s.paused;
-  const rate = (s, i) => (s.own[i] === "u" && s.them[i] && !friend(s, s.tf[i]) ? s.them[i] * DRAIN * trait(s, s.tf[i], "attack") : 0);
+  const rate = (s, i) => (s.own[i] === "u" && s.them[i] && sideOf(s, s.tf[i]) === "enemy" ? s.them[i] * DRAIN * trait(s, s.tf[i], "attack") : 0);
   const heals = (s, i) => s.own[i] === "f" && s.them[i] > 0 && !s.atk[i];
   // where players can send: an enemy node next to our lines, one of ours that is under attack or hurt, or an
   // ally's that is under attack or hurt
@@ -150,10 +157,10 @@
   const frontsFor = (s, i) => {
     if (i == null) return [];
     if (s.own[i] === "f") return [s.of[i], ...attackersFor(s, i)];
-    if (s.them[i]) return friend(s, s.tf[i]) ? [] : [s.tf[i]];
+    if (s.them[i]) return sideOf(s, s.tf[i]) === "enemy" ? [s.tf[i]] : [];
     const near = new Set(ADJ[i].filter((j) => s.own[j] === "f").map((j) => s.of[j]));
     if (edge(i)) { const r = regionOf(s.fronts, i); (r ? [r] : ids(s)).forEach((f) => near.add(f)); }
-    return ids(s).filter((f) => near.has(f) && !friend(s, f)); // allies never move onto players' nodes
+    return ids(s).filter((f) => near.has(f) && sideOf(s, f) === "enemy"); // allies and neutrals never move onto players' nodes
   };
 
   // ---- changing it ----
@@ -179,7 +186,7 @@
       id: String(f.id), name: String(f.name ?? "Front").slice(0, 28) || "Front",
       color: /^#[0-9a-f]{6}$/i.test(f.color ?? "") ? f.color.toLowerCase() : PALETTE[0],
       dir: (((Math.round(Number(f.dir) || 0)) % 360) + 360) % 360,
-      span: Math.min(150, Math.max(30, Math.round(Number(f.span) || 90))), on: f.on !== false, shield: f.shield === true, friend: f.friend === true,
+      span: Math.min(150, Math.max(30, Math.round(Number(f.span) || 90))), on: f.on !== false, shield: f.shield === true, side: SIDES.includes(f.side) ? f.side : "enemy",
       bio: String(f.bio ?? "").trim().slice(0, 600),
       ...Object.fromEntries(Object.entries(TRAITS).map(([k, [lo, hi]]) => [k, clamp(Math.round((Number(f[k] ?? 1) || (k === "heal" && Number(f[k]) === 0 ? 0 : 1)) * 4) / 4, lo, hi)])),
       auto: cleanAuto(f.auto)
@@ -248,10 +255,11 @@
   }
   // a front on auto-pilot puts part of its bank onto the nodes its settings pick
   function autoMove(s, f, k) {
+    if (f.side === "neutral") return;
     const a = f.auto, budget = Math.floor((spare(s, f.id) * a.commit) / 100);
     if (budget < 1) return;
     const orders = new Set(s.orders.filter((o) => o.state === "open").map((o) => o.node));
-    const cands = N.map((_, i) => i).filter((i) => i !== HQ && frontsFor(s, i).includes(f.id) && (f.friend ? s.own[i] === "f" && s.of[i] !== f.id : s.own[i] === "u" || (a.fronts && s.of[i] !== f.id)));
+    const cands = N.map((_, i) => i).filter((i) => i !== HQ && frontsFor(s, i).includes(f.id) && (f.side === "friend" ? s.own[i] === "f" && s.of[i] !== f.id && sideOf(s, s.of[i]) === "enemy" : s.own[i] === "u" || (a.fronts && s.of[i] !== f.id)));
     if (!cands.length) return;
     const luck = (i) => roll(s, i, 11 + k);
     const score = {
@@ -283,19 +291,17 @@
     return held.length;
   }
 
-  // a front changing sides: turning friendly, its troops come off players' nodes and the orders to take its
-  // nodes go; turning on the players, the orders to hold its nodes go
-  function switchSides(s, f, toFriend) {
-    const mine = (i) => s.own[i] === "f" && s.of[i] === f.id;
-    if (toFriend) {
-      for (let i = 0; i < N.length; i++) if (s.own[i] === "u" && s.tf[i] === f.id) { s.them[i] = 0; s.tf[i] = null; }
-      for (let i = 0; i < N.length; i++) if (s.af[i] === f.id && friend(s, s.of[i])) endBattle(s, i); // no fighting other allies
-      s.orders = s.orders.filter((o) => !(o.state === "open" && o.kind === "take" && mine(o.node)));
-      say(s, "war", `${f.name} is fighting on the players' side now.`);
-    } else {
-      s.orders = s.orders.filter((o) => !(o.state === "open" && o.kind === "hold" && mine(o.node)));
-      say(s, "war", `${f.name} turned on the players.`);
-    }
+  // a front changing sides. Off the enemy side, its troops come off players' nodes; neutral, it calls off its
+  // attacks too, and friendly, its attacks on allies. Orders follow: an ally's nodes are held, anyone else's taken.
+  function switchSides(s, f, to) {
+    const from = f.side ?? "enemy", mine = (i) => s.own[i] === "f" && s.of[i] === f.id;
+    if (to !== "enemy") for (let i = 0; i < N.length; i++) if (s.own[i] === "u" && s.tf[i] === f.id) { s.them[i] = 0; s.tf[i] = null; }
+    for (let i = 0; i < N.length; i++) if (s.af[i] === f.id && (to === "neutral" || (to === "friend" && friend(s, s.of[i])))) endBattle(s, i);
+    const wrong = to === "friend" ? "take" : from === "friend" ? "hold" : null;
+    if (wrong) s.orders = s.orders.filter((o) => !(o.state === "open" && o.kind === wrong && mine(o.node)));
+    say(s, "war", to === "friend" ? `${f.name} is fighting on the players' side now.`
+      : to === "neutral" ? `${f.name} stepped out of the fighting. It's neutral now.`
+      : from === "friend" ? `${f.name} turned on the players.` : `${f.name} joined the fight against the players.`);
   }
 
   const int = (v) => (Number.isFinite(Number(v)) ? Math.trunc(Number(v)) : NaN);
@@ -419,8 +425,8 @@
         const next = cleanFront({ ...(had || { name: `Front ${s.fronts.length + 1}`, color: PALETTE[s.fronts.length % PALETTE.length], dir: 0, span: 90 }), ...d, on: "on" in d ? d.on : had ? had.on : true });
         if (!next) return "A front needs an id of letters and numbers.";
         if (had && "shield" in d && !!had.shield !== next.shield) say(s, "war", next.shield ? `${next.name} can't be attacked by players now.` : `Players can attack ${next.name} again.`);
-        if (!had) { s.fronts.push(next); s.total[next.id] = Math.round(FRONT_TROOPS * LEVEL[s.level]); say(s, "war", next.friend ? `${next.name} joined the war on the players' side.` : `${next.name} joined the war.`); return; }
-        if (!!had.friend !== next.friend) switchSides(s, had, next.friend);
+        if (!had) { s.fronts.push(next); s.total[next.id] = Math.round(FRONT_TROOPS * LEVEL[s.level]); say(s, "war", next.side === "friend" ? `${next.name} joined the war on the players' side.` : next.side === "neutral" ? `${next.name} appeared, neutral.` : `${next.name} joined the war.`); return; }
+        if ((had.side ?? "enemy") !== next.side) switchSides(s, had, next.side);
         if (had.on && !next.on) { const k = setFrontOff(s, had.id); say(s, "war", k ? `${had.name} left the war. ${k === 1 ? "Its node" : `Its ${k} nodes`} went back to the players.` : `${had.name} left the war.`); }
         else if (!had.on && next.on) say(s, "war", `${next.name} joined the war.`);
         Object.assign(had, next);
@@ -502,5 +508,5 @@
     };
   }
 
-  return { HOUR, LEVEL, FRONT_TROOPS, EARN, DRAIN, HIT, REGEN, BATTLE, TRAITS, AUTO, RULES, attackersFor, shielded, friend, allied, hitOn, snapshot, resume, PALETTE, GRAPH, P, angDiff, nodeOf, regionOf, spare, canSend, frontsFor, replay, view, blank, apply, runTo };
+  return { HOUR, LEVEL, FRONT_TROOPS, EARN, DRAIN, HIT, REGEN, BATTLE, TRAITS, AUTO, RULES, attackersFor, shielded, SIDES, sideOf, friend, neutral, allied, hitOn, snapshot, resume, PALETTE, GRAPH, P, angDiff, nodeOf, regionOf, spare, canSend, frontsFor, replay, view, blank, apply, runTo };
 });

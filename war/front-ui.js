@@ -288,6 +288,10 @@
       <p class="k">${esc(line)} Signed in until ${esc(until)}.</p>${buys ? `<p class="k slash">Buy troops with tokens</p>${buys}` : ""}</section>`;
   }
 
+  // a front's side: enemy (attacks players), friend (an ally players can reinforce) or neutral (fights nobody)
+  const SIDE = { enemy: { front: "Enemy front", tag: "", rim: "", btn: "Enemy" }, friend: { front: "Allied front", tag: " · Ally", rim: "ALLY · ", btn: "Ally" }, neutral: { front: "Neutral front", tag: " · Neutral", rim: "NEUTRAL · ", btn: "Neutral" } };
+  const sideOf = (f) => SIDE[f?.side] ? f.side : "enemy";
+
   // ---- sleep mode ----
   // A screen to leave on: the map fills the screen, zoomed in on the selected node (else the major order's,
   // else Core Systems), with rings, orbits and pulses looping around it, the node's numbers
@@ -368,7 +372,7 @@
     const foe = s.own[i] === "f", col = foe ? v.colOf(i) : OURS, fall = v.toFall(i);
     el.style.setProperty("--doze", col);
     const lines = [
-      v.ally(i) ? `Our ally ${v.fn(s.of[i])}` : foe ? `Held by ${v.fn(s.of[i])}` : "Ours",
+      v.ally(i) ? `Our ally ${v.fn(s.of[i])}` : v.neut(i) ? `Neutral: ${v.fn(s.of[i])}` : foe ? `Held by ${v.fn(s.of[i])}` : "Ours",
       `${Math.ceil(s.hp[i])} HP${v.ally(i) ? (s.atk[i] ? ` · ${s.atk[i]} attackers` : "") : s.them[i] ? ` · ${s.them[i]} enemy troops` : ""}`,
       fall != null ? `Falls in ${fall}h` : s.war !== "on" ? "No war right now" : v.ally(i) ? (s.atk[i] ? `${v.need(i)} troops to save it` : "Holding") : foe ? `${v.need(i)} troops to take it` : "Holding"
     ];
@@ -422,6 +426,7 @@
     const rate = (i) => (s.own[i] === "u" ? s.them[i] * W.DRAIN : 0);
     const toFall = (i) => (rate(i) > 0 ? Math.ceil(s.hp[i] / rate(i)) : null);
     const ally = (i) => W.allied(s, i); // a friendly front's node
+    const neut = (i) => s.own[i] === "f" && W.neutral(s, s.of[i]); // a neutral front's node
     const need = (i) => (ally(i) ? s.atk[i] + Math.ceil((100 - s.hp[i]) / W.HIT) : Math.ceil(s.them[i] + s.hp[i] / W.hitOn(s, i)));
     const ours = (i) => s.own[i] === "u" || ally(i);
     const touching = (i) => s.own[i] === "f" && !ally(i) && ADJ[i].some(ours);
@@ -455,7 +460,7 @@
     })();
     const day = Math.floor((s.now - s.started) / 86400000) + 1, t = new Date(s.now);
     return {
-      s, A, ids, FR, fn, fc, reg, colOf, open, orderAt, rate, toFall, need, ally, touching, border, heals, objText, accent, now,
+      s, A, ids, FR, fn, fc, reg, colOf, open, orderAt, rate, toFall, need, ally, neut, touching, border, heals, objText, accent, now,
       clock: s.never ? "No war yet" : s.war === "on" ? `Day ${day} · ${t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}${s.paused ? " · paused" : ""}` : "War over",
       hold: A ? `${s.own.filter((o) => o === "f").length}/${N.length}` : `${s.own.filter((o) => o === "u").length}/${N.length}`,
       pool: A ? FR.reduce((n, f) => n + W.spare(s, f.id), 0) : s.troops
@@ -473,7 +478,7 @@
       ["What a send does", `Each troop first knocks one enemy troop off the node, back to their bank. The rest hit an enemy node for ${W.HIT} HP each, or repair one of ours by ${W.HIT}. Anything not needed goes back in the pool.`],
       ["Where you can send", "To an enemy node that touches our ground, or to one of ours that is under attack or hurt. Nodes must touch: you can't jump over enemy ground."],
       ["Taking a node", `Knock an enemy node to 0 HP and it's ours. Enemy nodes heal ${W.REGEN} HP an hour while their troops sit on them, so hit fast. The "Right now" box tells you what matters most.`],
-      ["Allies", "A front marked ALLY on the rim fights on our side. It holds its own ground and attacks enemy fronts, and enemy nodes next to its ground count as touching ours. When an enemy attacks an ally's node, send troops there: each one knocks an attacker back, and the rest repair it."],
+      ["Allies and neutrals", "A front marked NEUTRAL on the rim fights nobody: hit its nodes like an enemy's to take them. One marked ALLY fights on our side. It holds its own ground and attacks enemy fronts, and enemy nodes next to its ground count as touching ours. When an enemy attacks an ally's node, send troops there: each one knocks an attacker back, and the rest repair it."],
       ["Know your enemy", "Tap a front's name on the map's rim for what we know about it. ▶ Replay under the map plays the war back from the start."],
       ["Major orders", "Orders name nodes to take or hold. Follow them: they show in the Right now box and are marked on the map."]
     ];
@@ -484,7 +489,7 @@
       ["Front against front", "A front can attack another front's node next to its own: tap it and use Attack. The attackers sit on it and the fight is rolled every hour, with luck on both sides, until the node falls or the attackers are all knocked back. A failed attack still leaves damage and fewer defenders."],
       ["Personality and auto-pilot", "Fronts → More gives each front a personality (fast attackers, tough, heals fast) and an auto-pilot: pick a style like Siege or Blitz and it moves troops by itself every few hours. Fine-tune shows every setting."],
       ["Schedule", "Ready moves, then use ⏱ Schedule to have them land at a set time, with an optional war log line. Scheduled moves are listed under Enemy command until they happen; cancel them there."],
-      ["Allies", "Make ally on a front (Fronts) puts it on the players' side, any time: its troops come off players' nodes, it only attacks other fronts, and players can send to help it hold. Turn it off to have it betray them."],
+      ["Sides", "Each front in Fronts is Enemy, Ally or Neutral, and you can switch it any time. An ally's troops come off players' nodes, it only attacks enemy fronts, and players can send to help it hold. A neutral front attacks nobody, even on auto-pilot, and anyone can take its nodes. Switch an ally back to Enemy to have it betray them."],
       ["Orders and the board", "Tap any node, Core Systems included, to add it to the major order. Edit board sets owners, HP and troops by hand. Fronts lets you add, rename, recolour, turn off and aim fronts."]
     ];
     return `<section class="hud pad fw-help" aria-label="Tutorial">
@@ -514,10 +519,10 @@
     const f = s.fronts.find((x) => x.id === ui.front), held = s.own.filter((o, i) => o === "f" && s.of[i] === f.id).length;
     const field = s.them.reduce((a, n, i) => a + (s.tf[i] === f.id ? n : 0), 0) + s.atk.reduce((a, n, i) => a + (s.af[i] === f.id ? n : 0), 0);
     return `<section class="hud pad fw-sel fw-front" style="--hl:${f.color};--c:${f.color}">
-      <div class="row sb"><div class="row">${f.shield ? shieldIcon("fw-shield-ico lg") : `<span class="fw-dot big"></span>`}<div><p class="k slash">${f.friend ? "Allied front" : "Enemy front"}</p><h3 class="h" style="color:${f.color}">${esc(f.name)}</h3></div></div><button class="btn" data-act="frontclose"><span>Close</span></button></div>
+      <div class="row sb"><div class="row">${f.shield ? shieldIcon("fw-shield-ico lg") : `<span class="fw-dot big"></span>`}<div><p class="k slash">${SIDE[sideOf(f)].front}</p><h3 class="h" style="color:${f.color}">${esc(f.name)}</h3></div></div><button class="btn" data-act="frontclose"><span>Close</span></button></div>
       ${f.bio ? `<p class="fw-bio">${esc(f.bio).replace(/\n/g, "<br>")}</p>` : `<p class="k">${A ? "No story yet. Write one in Fronts → More." : "Intel on this front is still coming in."}</p>`}
       <div class="stats"><div class="stat"><p class="k">Nodes held</p><p class="v">${held}</p></div><div class="stat"><p class="k">Troops in the field</p><p class="v">${field}</p></div>
-        <div class="stat"><p class="k">Status</p><p class="v sm">${!f.on ? "Out of the war" : f.friend ? "On our side" : f.shield ? "Shielded" : "Attackable"}</p></div></div>
+        <div class="stat"><p class="k">Status</p><p class="v sm">${!f.on ? "Out of the war" : f.side === "friend" ? "On our side" : f.side === "neutral" ? "Neutral" : f.shield ? "Shielded" : "Attackable"}</p></div></div>
       ${traitBadges(f) ? `<div class="row tight">${traitBadges(f)}</div>` : ""}
     </section>`;
   }
@@ -551,7 +556,7 @@
   function frontCard(s, v, f) {
     const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"], mine = v.ids.filter((i) => v.reg[i] === f.id).length, id = esc(f.id);
     return `<div class="fw-card" style="--c:${f.color};opacity:${f.on ? 1 : 0.45}">
-      <div class="row"><span class="fw-dot"></span><input class="txt" id="fw-name-${id}" maxlength="28" aria-label="Front name" value="${esc(f.name)}" data-act="rename" data-f="${id}"><button class="btn" data-act="toggle" data-f="${id}" aria-pressed="${f.on}">${f.on ? "On" : "Off"}</button><button class="btn" data-act="shield" data-f="${id}" aria-pressed="${f.shield}" title="When on, players can't attack this front's nodes. They can still knock its troops off their own.">${shieldIcon()}<span>${f.shield ? "Shielded" : "Shield"}</span></button><button class="btn" style="--c:${OURS}" data-act="friend" data-f="${id}" aria-pressed="${f.friend === true}" title="When on, this front fights on the players' side: it never moves onto their nodes, only attacks enemy fronts, and players can send troops to help it hold its nodes."><span>${f.friend ? "Ally" : "Make ally"}</span></button><button class="btn" style="--c:${RED}" data-act="unfront" data-f="${id}" aria-label="Remove ${esc(f.name)}">✕</button></div>
+      <div class="row"><span class="fw-dot"></span><input class="txt" id="fw-name-${id}" maxlength="28" aria-label="Front name" value="${esc(f.name)}" data-act="rename" data-f="${id}"><button class="btn" data-act="toggle" data-f="${id}" aria-pressed="${f.on}">${f.on ? "On" : "Off"}</button><button class="btn" data-act="shield" data-f="${id}" aria-pressed="${f.shield}" title="When on, players can't attack this front's nodes. They can still knock its troops off their own.">${shieldIcon()}<span>${f.shield ? "Shielded" : "Shield"}</span></button><span class="row tight" role="group" aria-label="Side">${Object.entries(SIDE).map(([k, w]) => `<button class="btn" style="--c:${k === "friend" ? OURS : k === "neutral" ? GREY : RED}" data-act="side" data-f="${id}" data-v="${k}" aria-pressed="${sideOf(f) === k}" title="${{ enemy: "Attacks the players.", friend: "Fights on the players' side: never moves onto their nodes, only attacks enemy fronts, and players can send troops to help it hold its nodes.", neutral: "Fights nobody and only holds its ground. Players and enemy fronts can take its nodes." }[k]}"><span>${w.btn}</span></button>`).join("")}</span><button class="btn" style="--c:${RED}" data-act="unfront" data-f="${id}" aria-label="Remove ${esc(f.name)}">✕</button></div>
       <div class="row tight">${W.PALETTE.map((c, k) => `<button class="sw" style="background:${c}" aria-label="${PALETTE_NAMES[k]}" aria-pressed="${c === f.color}" data-act="color" data-f="${id}" data-v="${c}"></button>`).join("")}<label class="wheel" data-on="${!W.PALETTE.includes(f.color)}" title="Any colour" style="--pick:${f.color}"><input type="color" aria-label="Pick any colour" value="${f.color}" data-act="color" data-f="${id}"></label></div>
       <label class="row"><span class="k lab">Direction</span><input type="range" min="0" max="355" step="5" value="${f.dir}" data-act="dir" data-f="${id}"><span class="k val" data-out>${f.dir}° ${dirs[Math.round(f.dir / 45) % 8]}</span></label>
       <label class="row"><span class="k lab">Width</span><input type="range" min="30" max="150" step="5" value="${f.span}" data-act="span" data-f="${id}"><span class="k val" data-out>${f.span}°</span></label>
@@ -628,7 +633,7 @@
     const arcs = FR.map((f) => {
       const lower = Math.cos((f.dir * Math.PI) / 180) < -0.2, R = lower ? 526 : 512, [x0, y0] = P(f.dir - f.span / 2, R), [x1, y1] = P(f.dir + f.span / 2, R);
       const mine = ids.filter((i) => v.reg[i] === f.id), held = mine.filter((i) => s.own[i] === "f").length;
-      return { id: `fw-arc-${f.id}`, fid: f.id, name: f.name, color: f.color, label: `${f.friend ? "ALLY · " : ""}${f.name.toUpperCase()} · ${held}/${mine.length}`, d: lower ? `M${f1(x1)} ${f1(y1)}A${R} ${R} 0 0 0 ${f1(x0)} ${f1(y0)}` : `M${f1(x0)} ${f1(y0)}A${R} ${R} 0 0 1 ${f1(x1)} ${f1(y1)}` };
+      return { id: `fw-arc-${f.id}`, fid: f.id, name: f.name, color: f.color, label: `${SIDE[sideOf(f)].rim}${f.name.toUpperCase()} · ${held}/${mine.length}`, d: lower ? `M${f1(x1)} ${f1(y1)}A${R} ${R} 0 0 0 ${f1(x0)} ${f1(y0)}` : `M${f1(x0)} ${f1(y0)}A${R} ${R} 0 0 1 ${f1(x1)} ${f1(y1)}` };
     });
     const wedges = FR.map((f) => {
       const r = RIM - 4, [x0, y0] = P(f.dir - f.span / 2, r), [x1, y1] = P(f.dir + f.span / 2, r);
@@ -704,7 +709,7 @@
     if (groupOn()) return groupPanel(s, v);
     const sel = ui.pick, has = sel != null;
     if (!has) return `<section class="hud pad"><div class="row sb"><div><p class="k slash">Selected node</p><h3 class="h">Tap a node on the map</h3></div>${A ? multiBtn() : ""}</div>${A ? "" : msgLine()}</section>`;
-    const { fn, fc, colOf, need, toFall, ally, touching, border, heals, orderAt } = v;
+    const { fn, fc, colOf, need, toFall, ally, neut, touching, border, heals, orderAt } = v;
     const own = s.own[sel], fronts = W.frontsFor(s, sel), color = own === "f" ? colOf(sel) : OURS;
     const siege = s.atk[sel] > 0 ? `${fn(s.af[sel])} is attacking it with ${s.atk[sel]} troops. The fight is rolled every hour${s.bat[sel]?.hours ? ` (${s.bat[sel].hours}h so far)` : ""}.` : "";
     const status = s.atk[sel] > 0 ? "Under attack" : toFall(sel) != null ? `Falls in ${toFall(sel)}h` : heals(sel) && s.hp[sel] < 100 ? `Healing ${W.REGEN}/h` : touching(sel) || border(sel) ? "On the front" : "Quiet";
@@ -712,9 +717,11 @@
       ? (ui.edit ? "Edit board is on: the buttons below change this node directly."
         : own === "u" ? (fronts.length ? `Open to ${fronts.map(fn).join(", ")}${ADJ[sel].some((j) => s.own[j] === "f") ? "" : " from the map edge"}. Troops you move here wear it down ${W.DRAIN} HP/h each.` : "Behind player lines. Take a node next to it first, or come in from the outer edge.")
           : ally(sel) ? `Allied with the players: they can send troops to help hold it.${siege ? ` ${siege}` : ""}`
+          : neut(sel) ? `Neutral: it doesn't attack anyone. Players${fronts.length > 1 ? `, and ${fronts.slice(1).map(fn).join(", ")} from next door,` : ""} can take it.${siege ? ` ${siege}` : ""}`
           : `Players need ${need(sel)} troops to take it. Troops here soak up their hits${heals(sel) ? ` and heal it ${W.REGEN} HP/h` : ""}.${siege ? ` ${siege}` : fronts.length > 1 ? ` ${fronts.slice(1).map(fn).join(", ")} can attack it from next door.` : ""}`)
       : own === "u" ? (s.them[sel] ? "Send troops to knock theirs off; the rest repair it." : s.hp[sel] < 100 ? "Send troops to repair it." : border(sel) ? "Ours, on the front line." : "Ours, safe behind our lines.")
         : ally(sel) ? (s.atk[sel] ? `${fn(s.af[sel])} is attacking our ally here with ${s.atk[sel]} troops. Send troops to knock them back; the rest repair it.` : s.hp[sel] < 100 ? "Our ally's node is hurt. Send troops to repair it." : `${fn(s.of[sel])}'s ground. They fight on our side, so enemy nodes next to it can be attacked.`)
+        : neut(sel) && !s.atk[sel] ? `${fn(s.of[sel])} stays out of the fighting. ${touching(sel) ? `Send ${need(sel)} troops to take it.` : "Take a node next to it first to reach it."}`
         : W.shielded(s, sel) ? `${fn(s.of[sel])} is shielded: it can't be attacked right now.` : s.atk[sel] > 0 ? `Two enemy fronts are fighting over it.${touching(sel) ? ` Send ${need(sel)} troops to take it while they're busy.` : ""}` : touching(sel) ? `Send ${need(sel)} troops to take it. Yours push theirs off first, then hit for ${f1(W.hitOn(s, sel))} HP each.` : "Behind enemy lines. Take a node next to it first.";
     const canSend = W.canSend(s, sel);
     // a player signed in from Discord sends from here, up to the pool CCN says is free
@@ -742,7 +749,7 @@
     if (A && s.war === "on") acts += btn(orderAt(sel) ? "Take off major order" : own === "f" && !ally(sel) ? "Add to major order: take" : "Add to major order: hold", "#fff", "order");
     const picker = (A || P1) && max ? `<div class="row fw-amt" style="--c:${A ? RED : OURS}"><span class="k">Troops</span><input type="range" min="1" max="${max}" step="1" value="${amt}" data-act="amt" aria-label="How many troops"><input class="num" type="number" min="1" max="${max}" value="${amt}" data-act="amt" aria-label="How many troops"><span class="k">${A ? `of ${max}` : `pool ${pool}`}</span>${[10, 50, 100].filter((n) => n < max).map((n) => `<button class="btn" data-act="setamt" data-n="${n}">${n}</button>`).join("")}${!A ? `<button class="btn" data-act="setamt" data-n="${Math.min(need(sel), max)}">Enough</button>` : `<button class="btn" data-act="setamt" data-n="${max}">All</button>`}</div>` : "";
     return `<section class="hud pad fw-sel" style="--hl:${color}">
-      <div class="row sb"><div><p class="k slash">Selected node</p><h3 class="h">${esc(N[sel].name)}</h3></div><div class="row"><span class="tag" style="color:${color}">${W.shielded(s, sel) ? shieldIcon("fw-shield-ico sm") : ""}${own === "f" ? esc(fn(s.of[sel])) + (ally(sel) ? " · Ally" : "") : A ? "Players" : "Ours"}</span>${A ? multiBtn() : ""}</div></div>
+      <div class="row sb"><div><p class="k slash">Selected node</p><h3 class="h">${esc(N[sel].name)}</h3></div><div class="row"><span class="tag" style="color:${color}">${W.shielded(s, sel) ? shieldIcon("fw-shield-ico sm") : ""}${own === "f" ? esc(fn(s.of[sel])) + (ally(sel) ? SIDE.friend.tag : neut(sel) ? SIDE.neutral.tag : "") : A ? "Players" : "Ours"}</span>${A ? multiBtn() : ""}</div></div>
       <div class="stats"><div class="stat"><p class="k">Health</p><p class="v">${Math.ceil(s.hp[sel])}</p><div class="seg thin" style="--c:${hpC}"><i style="width:${s.hp[sel]}%"></i></div></div>
         ${ally(sel) ? `<div class="stat"><p class="k">Attackers</p><p class="v" style="color:${s.atk[sel] ? fc(s.af[sel]) : "#5d6b65"}">${s.atk[sel]}</p></div>` : `<div class="stat"><p class="k">Enemy troops</p><p class="v" style="color:${s.them[sel] ? fc(s.tf[sel]) : "#5d6b65"}">${s.them[sel]}</p></div>`}
         <div class="stat"><p class="k">Status</p><p class="v sm">${status}</p></div>
@@ -889,7 +896,15 @@
         let k = s.fronts.length + 1; while (s.fronts.some((x) => x.name === `Front ${k}` || x.id === `f${k}`)) k++;
         return move("front", { id: `f${k}`, name: `Front ${k}`, color, dir, span: 90 });
       }
-      case "friend": { const fr = s.fronts.find((x) => x.id === f); return move("front", { id: f, friend: !fr.friend }, fr.friend ? `Turn ${fr.name} against the players? Its nodes become enemy ground and it can attack them again.` : `Make ${fr.name} an ally? Its troops on players' nodes go back to its bank, and it will only attack enemy fronts.`); }
+      case "side": {
+        const fr = s.fronts.find((x) => x.id === f), to = t.dataset.v;
+        if (!SIDE[to] || sideOf(fr) === to) return;
+        return move("front", { id: f, side: to }, {
+          enemy: `Turn ${fr.name} against the players? Its nodes become enemy ground and it can attack them.`,
+          friend: `Make ${fr.name} an ally? Its troops on players' nodes go back to its bank, and it will only attack enemy fronts.`,
+          neutral: `Make ${fr.name} neutral? Its troops on players' nodes go back to its bank, it calls off its attacks, and it won't attack anyone. Anyone can take its nodes.`
+        }[to]);
+      }
       case "shield": { const fr = s.fronts.find((x) => x.id === f); return move("front", { id: f, shield: !fr.shield }, fr.shield ? null : `Shield ${fr.name}? Players won't be able to attack its nodes until you turn it off.`); }
       case "toggle": { const fr = s.fronts.find((x) => x.id === f); return move("front", { id: f, on: !fr.on }, fr.on ? `Turn ${fr.name} off? Its nodes go back to the players and its troops leave the map.` : null); }
       case "unfront": { const fr = s.fronts.find((x) => x.id === f); return move("unfront", { id: f }, `Remove ${fr.name} for good?`); }

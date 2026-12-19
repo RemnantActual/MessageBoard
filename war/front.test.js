@@ -121,7 +121,7 @@ console.log('ALL OK (traits, later, auto, snapshot)');
 {
   const g=W.GRAPH, x=g.nodes.findIndex((n)=>n.k===3), y=g.adj[x].find((j)=>j!==g.hq), X=g.nodes[x].name, Y=g.nodes[y].name;
   const z=g.adj[y].find((j)=>j!==x && j!==g.hq && !g.adj[x].includes(j)), Z=g.nodes[z].name; // a player node next to the ally only
-  const fronts=[{id:"a",name:"Iron Tide"},{id:"b",name:"Blue Pact",friend:true,dir:180}];
+  const fronts=[{id:"a",name:"Iron Tide"},{id:"b",name:"Blue Pact",side:"friend",dir:180}];
   const base=[["start",at(0),{fronts}],["own",at(0),{node:X,front:"a"}],["own",at(0),{node:Y,front:"b"}],
     ...g.adj[x].filter((j)=>j!==y && j!==g.hq).map((j)=>["own",at(0),{node:g.nodes[j].name,front:"a"}]),["earn",at(0),{kind:"chat",count:100}]];
   let s=W.replay(base,T0+H/2);
@@ -146,13 +146,13 @@ console.log('ALL OK (traits, later, auto, snapshot)');
   s=W.replay([...base,["order",at(1),{node:Y}],["place",at(1),{node:Y,front:"a",n:400}]],T0+40*H);
   assert.equal(s.orders[0].kind,"hold"); assert.equal(s.of[y],"a"); assert.equal(s.orders[0].state,"failed");
   // allies don't attack each other
-  s=W.replay([...base,["front",at(1),{id:"a",friend:true}],["place",at(2),{node:Y,front:"a",n:5}]],T0+3*H);
+  s=W.replay([...base,["front",at(1),{id:"a",side:"friend"}],["place",at(2),{node:Y,front:"a",n:5}]],T0+3*H);
   assert.equal(s.rejected[0].move,"place"); assert.equal(s.atk[y],0);
   // switching sides: turning on the players drops the hold order and it can attack them; turning back pulls it off their nodes
-  s=W.replay([...base,["order",at(1),{node:Y}],["front",at(2),{id:"b",friend:false}],["place",at(3),{node:Z,front:"b",n:20}]],T0+4*H);
+  s=W.replay([...base,["order",at(1),{node:Y}],["front",at(2),{id:"b",side:"enemy"}],["place",at(3),{node:Z,front:"b",n:20}]],T0+4*H);
   assert.equal(s.orders.length,0); assert.equal(s.tf[z],"b"); assert.equal(W.canSend(s,x),false,"no longer our lines");
   assert.ok(s.feed.some((f)=>f.text==="Blue Pact turned on the players."));
-  s=W.replay([...base,["front",at(2),{id:"b",friend:false}],["place",at(3),{node:Z,front:"b",n:20}],["front",at(4),{id:"b",friend:true}]],T0+8*H);
+  s=W.replay([...base,["front",at(2),{id:"b",side:"enemy"}],["place",at(3),{node:Z,front:"b",n:20}],["front",at(4),{id:"b",side:"friend"}]],T0+8*H);
   assert.equal(s.them[z],0); assert.equal(s.hp[z],100-20*W.DRAIN,"draining stopped when it turned"); assert.equal(W.spare(s,"b"),s.total.b-W.view(s).nodes.filter((n)=>n.tf==="b").reduce((a,n)=>a+n.them,0));
   assert.equal(s.feed.find((f)=>/side now/.test(f.text)).text,"Blue Pact is fighting on the players' side now.");
   // on auto-pilot an ally only goes after enemy fronts
@@ -162,4 +162,35 @@ console.log('ALL OK (traits, later, auto, snapshot)');
   s=W.replay([...base,["troops",at(1),{node:Y,n:30}],["place",at(1),{node:Y,front:"a",n:60}]],T0+3*H);
   const vy=W.view(s).nodes[y]; assert.equal(vy.need,s.atk[y]+Math.ceil((100-s.hp[y])/W.HIT)); assert.equal(vy.send,true);
   console.log("ALL OK (friendly)", X, Y, Z);
+}
+// neutral fronts: fight nobody, and anyone can take their ground
+{
+  const g=W.GRAPH, x=g.nodes.findIndex((n)=>n.k===3), y=g.adj[x].find((j)=>j!==g.hq), X=g.nodes[x].name, Y=g.nodes[y].name;
+  const z=g.adj[y].find((j)=>j!==x && j!==g.hq && !g.adj[x].includes(j)), Z=g.nodes[z].name;
+  const fronts=[{id:"a",name:"Iron Tide"},{id:"n",name:"Grey Port",side:"neutral",auto:{on:true,every:1,commit:60,waves:6,target:"weak",fronts:true}}];
+  const base=[["start",at(0),{fronts}],["own",at(0),{node:X,front:"a"}],["own",at(0),{node:Y,front:"n"}],["troops",at(0),{node:Y,n:20}],["earn",at(0),{kind:"chat",count:100}]];
+  let s=W.replay(base,T0+6*H);
+  assert.equal(W.sideOf(s,"n"),"neutral"); assert.equal(W.sideOf(s,"a"),"enemy");
+  assert.equal(s.tf.filter((f,i)=>f==="n" && i!==y).length+s.af.filter((f)=>f==="n").length,0,"auto-pilot does nothing");
+  // it can't move onto players' nodes or attack another front's
+  s=W.replay([...base,["place",at(1),{node:Z,front:"n",n:5}],["place",at(1),{node:X,front:"n",n:5}]],T0+2*H);
+  assert.deepEqual(s.rejected.map((r)=>r.move),["place","place"]);
+  // players can take it, if it touches our lines
+  assert.equal(W.canSend(s,y),true);
+  s=W.replay([...base,["send",at(1),{node:Y,n:20+Math.ceil(100/W.HIT)}]],T0+2*H);
+  assert.equal(s.own[y],"u","players took it");
+  // enemy fronts can attack and take it
+  s=W.replay([...base,["place",at(1),{node:Y,front:"a",n:300}]],T0+40*H);
+  assert.equal(s.of[y],"a");
+  // its ground isn't our lines: an enemy node walled in by it and enemy ground can't be reached
+  const wall=[["start",at(0),{fronts}],["own",at(0),{node:X,front:"a"}],...g.adj[x].filter((j)=>j!==g.hq).map((j)=>["own",at(0),{node:g.nodes[j].name,front:j===y?"n":"a"}])];
+  assert.equal(W.canSend(W.replay(wall,T0+H),x),false);
+  // switching: an enemy going neutral calls off its attacks and comes off players' nodes
+  s=W.replay([...base,["front",at(1),{id:"n",side:"enemy"}],["place",at(2),{node:Z,front:"n",n:10}],["place",at(2),{node:X,front:"n",n:10}],["front",at(3),{id:"n",side:"neutral"}]],T0+4*H);
+  assert.equal(s.them[z],0); assert.equal(s.atk[x],0);
+  assert.deepEqual(s.feed.filter((f)=>/neutral|against the players/.test(f.text)).map((f)=>f.text),["Grey Port stepped out of the fighting. It's neutral now.","Grey Port joined the fight against the players."]);
+  // a new front can start out neutral, and a bad side is read as enemy
+  s=W.replay([...base,["front",at(1),{id:"c",name:"Drifters",side:"neutral"}],["front",at(1),{id:"d",side:"pirate"}]],T0+2*H);
+  assert.equal(s.feed.find((f)=>/Drifters/.test(f.text)).text,"Drifters appeared, neutral."); assert.equal(W.sideOf(s,"d"),"enemy");
+  console.log("ALL OK (neutral)", X, Y, Z);
 }
