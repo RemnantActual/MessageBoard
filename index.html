@@ -531,6 +531,23 @@ details .old { padding: 18px 0; border-bottom: 1px solid var(--rule); }
 @keyframes fw-flow { to { stroke-dashoffset: -14; } }
 @media (max-width: 640px) { .fw .h { font-size: 21px; } .fw .pad { padding: 12px; } .fw-log p span { display: block; width: auto; } }
 @media (prefers-reduced-motion: reduce) { .fw .alarm, .fw .ping, .fw .flow { animation: none; } }
+/* Sleep mode: the map zoomed in on one node, with a loop around it, to leave on screen */
+html.fw-dozing { overflow: hidden; }
+.fw-sleep { position: fixed; inset: 0; z-index: 1000; background: #000; cursor: none; outline: none; animation: fw-sleep-in 1.2s ease-out; }
+.fw-sleep svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fw-sleep-map { opacity: 0.55; animation: fw-sleep-breathe 9s ease-in-out infinite; }
+.fw-sleep-map .fw-arc, .fw-sleep-map .fw-node { pointer-events: none; }
+.fw-sleep-loop { filter: drop-shadow(0 0 6px var(--doze, #4ef08a)); }
+.fw-sleep::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle at center, transparent 35%, #000 92%), repeating-linear-gradient(0deg, rgba(0,0,0,.25) 0 1px, transparent 1px 3px); }
+.fw-sleep-info { position: absolute; left: 28px; bottom: 26px; z-index: 1; display: flex; flex-direction: column; gap: 4px; font: 14px/1.4 var(--mono); letter-spacing: 0.16em; text-transform: uppercase; color: #9fb3a6; }
+.fw-sleep-info b { font: 700 30px/1.1 var(--display); letter-spacing: 0.04em; color: var(--doze, #4ef08a); text-shadow: 0 0 12px var(--doze, #4ef08a); }
+.fw-sleep-clock { position: absolute; right: 28px; bottom: 22px; z-index: 1; margin: 0; font: 700 44px/1 var(--display); letter-spacing: 0.06em; color: var(--doze, #4ef08a); opacity: 0.8; }
+.fw-sleep-hint { position: absolute; top: 18px; left: 0; right: 0; z-index: 1; margin: 0; text-align: center; font: 12px var(--mono); letter-spacing: 0.3em; text-transform: uppercase; color: #6f8277; animation: fw-sleep-hint 5s ease-out forwards; }
+@keyframes fw-sleep-in { from { opacity: 0; } }
+@keyframes fw-sleep-breathe { 50% { opacity: 0.38; } }
+@keyframes fw-sleep-hint { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+@media (max-width: 640px) { .fw-sleep-info { left: 16px; bottom: 70px; } .fw-sleep-info b { font-size: 24px; } .fw-sleep-clock { right: 16px; bottom: 18px; font-size: 32px; } }
+@media (prefers-reduced-motion: reduce) { .fw-sleep, .fw-sleep-map, .fw-sleep-hint { animation: none; } }
 
 @media (prefers-reduced-motion: reduce) {
   .candle > div:first-child::before, .candle::after, .glitch-in, a.today:hover .art img, a.song:hover .art img, h1.glitching, h1.glitching::before, h1.glitching::after { animation: none; }
@@ -982,7 +999,7 @@ function showWar() {
   if (window.FrontWarUI) return go();
   if (document.getElementById("fw-script")) return;
   const add = (id, src, then) => { const s = document.createElement("script"); s.id = id; s.src = src; s.onload = then; s.onerror = () => { s.remove(); box.innerHTML = '<p class="note">The war didn\'t load. Check your connection and open the tab again.</p>'; }; document.head.append(s); };
-  add("fw-rules", "war/front.js?v=8", () => add("fw-script", "war/front-ui.js?v=18", go));
+  add("fw-rules", "war/front.js?v=8", () => add("fw-script", "war/front-ui.js?v=19", go));
 }
 
 renderOrders([]); // so the bar is there from the start

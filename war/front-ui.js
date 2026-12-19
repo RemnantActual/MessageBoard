@@ -249,6 +249,94 @@
       <p class="k">${esc(line)} Signed in until ${esc(until)}.</p>${buys ? `<p class="k slash">Buy troops with tokens</p>${buys}` : ""}</section>`;
   }
 
+  // ---- sleep mode ----
+  // A screen to leave on: the map fills the screen, zoomed in on the selected node (else the major order's,
+  // else Core Systems), with a radar sweep, rings, orbits and pulses looping around it, the node's numbers
+  // and a clock. It keeps the screen on where the browser allows it. A tap or any key wakes it. The map
+  // under the animation is redrawn as the war changes; the animation itself is never restarted.
+  let doze = null; // { el, node, lock }
+  const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  async function dozeLock() {
+    try { if (doze && document.visibilityState === "visible" && "wakeLock" in navigator) doze.lock = await navigator.wakeLock.request("screen"); } catch { /* not allowed here: the screen may sleep */ }
+  }
+  const dozeVisible = () => { if (doze) dozeLock(); };
+  function dozeStart() {
+    if (doze) return;
+    const { s } = state();
+    const node = ui.pick ?? s?.orders.find((o) => o.state === "open")?.node ?? HQ;
+    const el = document.createElement("div");
+    el.className = "fw-sleep";
+    el.setAttribute("role", "dialog");
+    el.setAttribute("aria-label", `Sleep mode on ${N[node].name}. Tap or press any key to wake.`);
+    el.tabIndex = -1;
+    const clock = () => { const c = el.querySelector(".fw-sleep-clock"); if (c) c.textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); };
+    doze = { el, node, lock: null, tick: setInterval(clock, 10000) };
+    const x = N[node].x, y = N[node].y, R = node === HQ ? 170 : 110, half = node === HQ ? 290 : 220;
+    el.innerHTML = `<svg viewBox="${f1(x - half)} ${f1(y - half)} ${half * 2} ${half * 2}" aria-hidden="true"><g class="fw-sleep-map"></g>${still() ? "" : dozeLoop(x, y, R)}</svg>
+      <p class="fw-sleep-hint">Tap to wake</p><div class="fw-sleep-info"></div><p class="fw-sleep-clock"></p>`;
+    const wake = (e) => { e.preventDefault(); dozeStop(); };
+    el.addEventListener("click", wake);
+    el.addEventListener("keydown", wake);
+    document.body.append(el);
+    document.documentElement.classList.add("fw-dozing");
+    document.addEventListener("visibilitychange", dozeVisible);
+    dozeLock();
+    render();
+    el.focus();
+  }
+  function dozeStop() {
+    if (!doze) return;
+    const { el, lock, node, tick } = doze;
+    clearInterval(tick);
+    doze = null;
+    lock?.release().catch(() => {});
+    document.removeEventListener("visibilitychange", dozeVisible);
+    document.documentElement.classList.remove("fw-dozing");
+    el.remove();
+    render();
+    box?.querySelector(`[data-node="${node}"]`)?.focus({ preventScroll: true });
+  }
+  // the loop: SMIL, so it runs inside the SVG with no script, and phases are set from the clock so nothing jumps
+  function dozeLoop(x, y, R) {
+    const c = "var(--doze, #4ef08a)", t = (dur) => `begin="-${f1((Date.now() / 1000) % dur)}s" dur="${dur}s" repeatCount="indefinite"`;
+    const spin = (dur, back = false) => `<animateTransform attributeName="transform" type="rotate" from="${back ? 360 : 0}" to="${back ? 0 : 360}" ${t(dur)}/>`;
+    const a = (deg) => [f1(R * Math.cos((deg * Math.PI) / 180)), f1(R * Math.sin((deg * Math.PI) / 180))];
+    const [ex, ey] = a(-50);
+    const ticks = Array.from({ length: 24 }, (_, k) => { const [x1, y1] = a(k * 15).map((v) => v * 1.02), [x2, y2] = a(k * 15).map((v) => v * (k % 6 ? 1.07 : 1.13)); return `<line x1="${f1(x1)}" y1="${f1(y1)}" x2="${f1(x2)}" y2="${f1(y2)}"/>`; }).join("");
+    const pulse = (k) => `<circle r="16" fill="none" stroke="${c}" stroke-width="2"><animate attributeName="r" values="16;${R * 1.25}" begin="-${f1(((Date.now() / 1000) + k * 2.2) % 4.4)}s" dur="4.4s" repeatCount="indefinite"/><animate attributeName="stroke-opacity" values=".8;0" begin="-${f1(((Date.now() / 1000) + k * 2.2) % 4.4)}s" dur="4.4s" repeatCount="indefinite"/></circle>`;
+    return `<g class="fw-sleep-loop" transform="translate(${f1(x)} ${f1(y)})" style="color:${c}" pointer-events="none">
+      <defs><radialGradient id="fw-sleep-glow"><stop offset="0" stop-color="${c}" stop-opacity=".22"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>
+        <linearGradient id="fw-sleep-sweep" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".45"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs>
+      <circle r="${R * 1.3}" fill="url(#fw-sleep-glow)"/>
+      <g>${spin(7)}<path d="M0 0L${R} 0A${R} ${R} 0 0 0 ${ex} ${ey}Z" fill="url(#fw-sleep-sweep)"/><line x2="${R}" stroke="${c}" stroke-width="2.5"/></g>
+      <g fill="none" stroke="${c}">
+        <g stroke-opacity=".7" stroke-width="1.5">${spin(48, true)}${ticks}</g>
+        <circle r="${R}" stroke-opacity=".5" stroke-width="1.5"/>
+        <g>${spin(26)}<circle r="${f1(R * 0.72)}" stroke-width="2.5" stroke-dasharray="26 14 4 14" stroke-opacity=".8"/></g>
+        <g>${spin(17, true)}<circle r="${f1(R * 0.46)}" stroke-width="1.5" stroke-dasharray="3 7" stroke-opacity=".9"/></g>
+        <path d="M${-R * 1.2} 0H${-R * 0.3}M${R * 0.3} 0H${R * 1.2}M0 ${-R * 1.2}V${-R * 0.3}M0 ${R * 0.3}V${R * 1.2}" stroke-opacity=".25" stroke-width="1"/>
+      </g>
+      <g>${spin(11)}<circle cx="${f1(R * 0.86)}" r="5" fill="${c}"/><circle cx="${f1(-R * 0.86)}" r="3" fill="${c}" fill-opacity=".7"/></g>
+      <g>${spin(19, true)}<circle cy="${f1(R * 0.59)}" r="3.5" fill="#fff" fill-opacity=".8"/></g>
+      ${pulse(0)}${pulse(1)}
+    </g>`;
+  }
+  // the map under the loop, the node's numbers and the clock, redrawn with the page
+  function dozeUpdate(s, v) {
+    const { el, node } = doze, i = node;
+    const svg = mapSvg(s, v), inner = svg.slice(svg.indexOf(">", svg.indexOf("<svg")) + 1, svg.lastIndexOf("</svg>"));
+    el.querySelector(".fw-sleep-map").innerHTML = inner;
+    const foe = s.own[i] === "f", col = foe ? v.colOf(i) : OURS, fall = v.toFall(i);
+    el.style.setProperty("--doze", col);
+    const lines = [
+      foe ? `Held by ${v.fn(s.of[i])}` : "Ours",
+      `${Math.ceil(s.hp[i])} HP${s.them[i] ? ` · ${s.them[i]} enemy troops` : ""}`,
+      fall != null ? `Falls in ${fall}h` : s.war === "on" ? (foe ? `${v.need(i)} troops to take it` : "Holding") : "No war right now"
+    ];
+    el.querySelector(".fw-sleep-info").innerHTML = `<b>${esc(N[i].name)}</b>${lines.map((l) => `<span>${esc(l)}</span>`).join("")}`;
+    el.querySelector(".fw-sleep-clock").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+
   // ---- drawing ----
   const hexPath = (x, y, r) => `M${Array.from({ length: 6 }, (_, k) => { const a = (Math.PI / 3) * k + Math.PI / 6; return `${f1(x + Math.cos(a) * r)} ${f1(y + Math.sin(a) * r)}`; }).join("L")}Z`;
   // the shield a front wears when players can't attack it: line art in currentColor, like the logo
@@ -272,8 +360,9 @@
     // before the first war the map still shows: an empty board, all ours, with no fronts
     const shown = s ?? Object.assign(W.blank(Date.now(), { fronts: [{ id: "none", name: "", on: false }] }), { war: "off", feed: [], fronts: [], never: true });
     const v = view(shown, A);
+    if (doze) dozeUpdate(shown, v);
     box.innerHTML = `<div class="fw" style="--acc:${v?.accent ?? OURS}">
-      <header class="fw-head"><div><p class="k slash">Galactic war</p><h2 class="fw-title">The War</h2><button class="btn fw-help-btn" data-act="help" aria-expanded="${ui.help}" aria-pressed="${ui.help}"><span>${ui.help ? "Close tutorial" : "How to play"}</span></button></div>
+      <header class="fw-head"><div><p class="k slash">Galactic war</p><h2 class="fw-title">The War</h2><button class="btn fw-help-btn" data-act="help" aria-expanded="${ui.help}" aria-pressed="${ui.help}"><span>${ui.help ? "Close tutorial" : "How to play"}</span></button> <button class="btn fw-help-btn" data-act="doze" title="A looping view of the selected node, to leave on screen"><span>Sleep mode</span></button></div>
         ${v ? `<div class="row"><p class="k">${esc(v.clock)}</p><p class="k">${A ? "You hold" : "We hold"} <b class="w">${v.hold}</b></p><p class="k" style="--hl:${A ? RED : OURS}">${A ? "Enemy banked" : "Player pool"} <b>${v.pool}</b></p>${waiting ? `<p class="k" style="--hl:${EDIT}"><b>${waiting} move${waiting > 1 ? "s" : ""} sending</b></p>` : ""}</div>` : ""}</header>
       ${ui.help ? helpPanel(A) : ""}
       ${nowBox(v)}
@@ -734,6 +823,7 @@
       case "autofronts": { const fr = s.fronts.find((x) => x.id === f); return move("front", { id: f, auto: { ...fr.auto, fronts: !fr.auto.fronts } }); }
       case "unschedule": return move("cancel", { id: t.dataset.id }, "Cancel this scheduled move?");
       case "schedule": return schedule(s);
+      case "doze": return dozeStart();
       case "help": ui.help = !ui.help; render(); if (!ui.help) box.querySelector(".fw-help-btn")?.focus(); return;
       case "level": ui.level = t.dataset.v; return render();
       case "start": return move("start", { level: ui.level, fronts: s?.fronts ?? undefined }, s ? "Start a new war? The board is cleared for everyone." : null);
