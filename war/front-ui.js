@@ -251,7 +251,7 @@
 
   // ---- sleep mode ----
   // A screen to leave on: the map fills the screen, zoomed in on the selected node (else the major order's,
-  // else Core Systems), with a radar sweep, rings, orbits and pulses looping around it, the node's numbers
+  // else Core Systems), with rings, orbits and pulses looping around it, the node's numbers
   // and a clock. It keeps the screen on where the browser allows it. A tap or any key wakes it. The map
   // under the animation is redrawn as the war changes; the animation itself is never restarted.
   let doze = null; // { el, node, lock }
@@ -301,14 +301,11 @@
     const c = "var(--doze, #4ef08a)", t = (dur) => `begin="-${f1((Date.now() / 1000) % dur)}s" dur="${dur}s" repeatCount="indefinite"`;
     const spin = (dur, back = false) => `<animateTransform attributeName="transform" type="rotate" from="${back ? 360 : 0}" to="${back ? 0 : 360}" ${t(dur)}/>`;
     const a = (deg) => [f1(R * Math.cos((deg * Math.PI) / 180)), f1(R * Math.sin((deg * Math.PI) / 180))];
-    const [ex, ey] = a(-50);
     const ticks = Array.from({ length: 24 }, (_, k) => { const [x1, y1] = a(k * 15).map((v) => v * 1.02), [x2, y2] = a(k * 15).map((v) => v * (k % 6 ? 1.07 : 1.13)); return `<line x1="${f1(x1)}" y1="${f1(y1)}" x2="${f1(x2)}" y2="${f1(y2)}"/>`; }).join("");
     const pulse = (k) => `<circle r="16" fill="none" stroke="${c}" stroke-width="2"><animate attributeName="r" values="16;${R * 1.25}" begin="-${f1(((Date.now() / 1000) + k * 2.2) % 4.4)}s" dur="4.4s" repeatCount="indefinite"/><animate attributeName="stroke-opacity" values=".8;0" begin="-${f1(((Date.now() / 1000) + k * 2.2) % 4.4)}s" dur="4.4s" repeatCount="indefinite"/></circle>`;
     return `<g class="fw-sleep-loop" transform="translate(${f1(x)} ${f1(y)})" style="color:${c}" pointer-events="none">
-      <defs><radialGradient id="fw-sleep-glow"><stop offset="0" stop-color="${c}" stop-opacity=".22"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>
-        <linearGradient id="fw-sleep-sweep" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".45"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs>
+      <defs><radialGradient id="fw-sleep-glow"><stop offset="0" stop-color="${c}" stop-opacity=".22"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient></defs>
       <circle r="${R * 1.3}" fill="url(#fw-sleep-glow)"/>
-      <g>${spin(7)}<path d="M0 0L${R} 0A${R} ${R} 0 0 0 ${ex} ${ey}Z" fill="url(#fw-sleep-sweep)"/><line x2="${R}" stroke="${c}" stroke-width="2.5"/></g>
       <g fill="none" stroke="${c}">
         <g stroke-opacity=".7" stroke-width="1.5">${spin(48, true)}${ticks}</g>
         <circle r="${R}" stroke-opacity=".5" stroke-width="1.5"/>
