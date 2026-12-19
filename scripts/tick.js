@@ -2,7 +2,7 @@
 // 1. Saves the board's posts to data/board.json, so visitors read a file from the site
 //    instead of GitHub's API, which only allows 60 loads an hour per visitor's network.
 // 2. Replays the front-lines war (war/front.js) from the "War moves" issue and saves it for the War tab
-//    (data/front-moves.json) and for CCN's /war (data/front-war.json).
+//    (data/front-moves.json, with a snapshot in data/front-snap.json) and for CCN's /war (data/front-war.json).
 // It reads the same open issues the page does: only RemnantActual's.
 "use strict";
 const fs = require("fs");
@@ -71,6 +71,9 @@ async function frontWar(list, now) {
   if (!state) return console.log("No front war has been started.");
   save("data/front-moves.json", { at: new Date(now).toISOString(), issue: issue.number, moves: moves });
   save("data/front-war.json", Front.view(state));
+  // where pages start replaying from, so they don't redo the whole war. 15 minutes back, in case a comment
+  // posted just before this run hadn't shown up in GitHub's list yet.
+  save("data/front-snap.json", Front.snapshot(moves, now - 15 * 60000));
   console.log(`Front war: ${state.war}, ${state.hours} hours run, ${state.rejected.length} moves refused`);
 }
 

@@ -23,8 +23,8 @@
   const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* storage blocked */ } } };
 
   // ---- data ----
-  let file = null, locks = [], box = null, timer = 0;
-  const ui = { plan: (() => { try { return JSON.parse(store.get(PLAN) || "[]"); } catch { return []; } })(), useKey: false, pw: false, pick: null, amt: 25, edit: false, msg: "", msgOk: false, admin: false, login: null, signing: false, busy: false, level: "Normal", help: false, multi: false, group: [] };
+  let file = null, snap = null, locks = [], box = null, timer = 0, playing = 0;
+  const ui = { plan: (() => { try { return JSON.parse(store.get(PLAN) || "[]"); } catch { return []; } })(), useKey: false, pw: false, pick: null, amt: 25, edit: false, msg: "", msgOk: false, admin: false, login: null, signing: false, busy: false, level: "Normal", help: false, multi: false, group: [], rewind: null, front: null, more: {}, fine: {} };
   const pending = () => { try { return JSON.parse(store.get(PENDING) || "[]"); } catch { return []; } };
   const setPending = (list) => store.set(PENDING, list.length ? JSON.stringify(list) : null);
   const same = (a, b) => a[0] === b[0] && JSON.stringify(a[2] ?? {}) === JSON.stringify(b[2] ?? {});
@@ -42,7 +42,11 @@
     setPending(left);
     return { moves: [...saved, ...left], waiting: left.length };
   }
-  function state() { const { moves, waiting } = allMoves(); return { s: W.replay(moves, Date.now()), waiting }; }
+  // live: carry on from the saved snapshot; rewound: replay the war up to the picked time
+  function state() {
+    const { moves, waiting } = allMoves();
+    return { s: ui.rewind != null ? W.replay(moves, ui.rewind) : W.resume(snap, moves, Date.now()), waiting };
+  }
 
   async function load() {
     try {
@@ -51,6 +55,7 @@
       else if (res.status === 404) file = file ?? { moves: [], issue: null };
     } catch { /* offline: keep what we have */ }
     try { const res = await fetch("data/front-locks.json", { cache: "no-cache" }); if (res.ok) locks = (await res.json()).locks ?? []; } catch { /* keep */ }
+    try { const res = await fetch("data/front-snap.json", { cache: "no-cache" }); if (res.ok) snap = await res.json(); } catch { /* replay from the start instead */ }
   }
 
   // ---- admin passwords ----
@@ -153,7 +158,7 @@
     if (!box) return;
     const focus = document.activeElement?.id;
     const { s, waiting } = state();
-    const A = ui.admin;
+    const A = ui.admin && ui.rewind == null;
     // before the first war the map still shows: an empty board, all ours, with no fronts
     const shown = s ?? Object.assign(W.blank(Date.now(), { fronts: [{ id: "none", name: "", on: false }] }), { war: "off", feed: [], fronts: [], never: true });
     const v = view(shown, A);
@@ -163,7 +168,7 @@
       ${ui.help ? helpPanel(A) : ""}
       ${nowBox(v)}
       ${A ? adminPanel(s, v) : ""}
-      ${mapSvg(shown, v) + selPanel(shown, v, A) + (s ? logPanel(s) : "")}
+      ${mapSvg(shown, v) + (s && !shown.never ? timeline(s) : "") + (ui.front && shown.fronts.some((f) => f.id === ui.front) ? frontPanel(shown, v, A) : selPanel(shown, v, A)) + (s ? logPanel(s) : "")}
       ${adminFooter()}
     </div>`;
     if (focus) document.getElementById(focus)?.focus({ preventScroll: true });
@@ -178,7 +183,7 @@
     const T = open.length ? open[0].node : null;
     const rate = (i) => (s.own[i] === "u" ? s.them[i] * W.DRAIN : 0);
     const toFall = (i) => (rate(i) > 0 ? Math.ceil(s.hp[i] / rate(i)) : null);
-    const need = (i) => Math.ceil(s.them[i] + s.hp[i] / W.HIT);
+    const need = (i) => Math.ceil(s.them[i] + s.hp[i] / W.hitOn(s, i));
     const touching = (i) => s.own[i] === "f" && ADJ[i].some((j) => s.own[j] === "u");
     const border = (i) => s.own[i] === "u" && ADJ[i].some((j) => s.own[j] === "f");
     const heals = (i) => s.own[i] === "f" && s.them[i] > 0 && !s.atk[i];
@@ -196,7 +201,7 @@
       if (!A) {
         const d = hurt[0];
         if (d != null) return st(`Defend ${N[d].name}`, `${fn(s.tf[d])} has ${s.them[d]} troops on it. Every troop you send knocks one of theirs off.`, colOf(d), "alarm", `${Math.ceil(s.hp[d])}`, `HP · falls in ${toFall(d)}h`, s.hp[d]);
-        if (open.length === 1 && open[0].kind === "take" && s.own[T] === "f") return st(`Take ${N[T].name}`, s.them[T] ? `${fn(s.of[T])} holds it with ${s.them[T]} troops. Yours push them off first, then hit for ${W.HIT} HP each.` : `${fn(s.of[T])} holds it, with no troops on it. Every troop you send hits it for ${W.HIT} HP.`, colOf(T), "", `${need(T)}`, "troops to take it", s.hp[T]);
+        if (open.length === 1 && open[0].kind === "take" && s.own[T] === "f") return st(`Take ${N[T].name}`, s.them[T] ? `${fn(s.of[T])} holds it with ${s.them[T]} troops. Yours push them off first, then hit for ${f1(W.hitOn(s, T))} HP each.` : `${fn(s.of[T])} holds it, with no troops on it. Every troop you send hits it for ${f1(W.hitOn(s, T))} HP.`, colOf(T), "", `${need(T)}`, "troops to take it", s.hp[T]);
         if (s.orders.length) return orderBox();
         return blank("Waiting for orders", "Hit any enemy node that touches our ground. Check-ins, orders and chat fill the pool.");
       }
@@ -226,6 +231,7 @@
       ["What a send does", `Each troop first knocks one enemy troop off the node, back to their bank. The rest hit an enemy node for ${W.HIT} HP each, or repair one of ours by ${W.HIT}. Anything not needed goes back in the pool.`],
       ["Where you can send", "To an enemy node that touches our ground, or to one of ours that is under attack or hurt. Nodes must touch: you can't jump over enemy ground."],
       ["Taking a node", `Knock an enemy node to 0 HP and it's ours. Enemy nodes heal ${W.REGEN} HP an hour while their troops sit on them, so hit fast. The "Right now" box tells you what matters most.`],
+      ["Know your enemy", "Tap a front's name on the map's rim for what we know about it. ▶ Replay under the map plays the war back from the start."],
       ["Major orders", "Orders name nodes to take or hold. Follow them: they show in the Right now box and are marked on the map."]
     ];
     const admin = [
@@ -233,6 +239,8 @@
       ["Attack", "Tap a player node on your border, or on the outer edge in your front's direction, choose a front and amount, then Move. Pull takes troops back to the bank."],
       ["Ready, then push", "+ Ready lines up several moves. Select several lets you tap a group of nodes (or grab every node a front can hit) and ready the same amount on each. Push all sends them together, so players see them land at once."],
       ["Front against front", "A front can attack another front's node next to its own: tap it and use Attack. The attackers sit on it and the fight is rolled every hour, with luck on both sides, until the node falls or the attackers are all knocked back. A failed attack still leaves damage and fewer defenders."],
+      ["Personality and auto-pilot", "Fronts → More gives each front a personality (fast attackers, tough, heals fast) and an auto-pilot: pick a style like Siege or Blitz and it moves troops by itself every few hours. Fine-tune shows every setting."],
+      ["Schedule", "Ready moves, then use ⏱ Schedule to have them land at a set time, with an optional war log line. Scheduled moves are listed under Enemy command until they happen; cancel them there."],
       ["Orders and the board", "Tap any node, Core Systems included, to add it to the major order. Edit board sets owners, HP and troops by hand. Fronts lets you add, rename, recolour, turn off and aim fronts."]
     ];
     return `<section class="hud pad fw-help" aria-label="Tutorial">
@@ -240,6 +248,33 @@
       <ol class="fw-help-list">${player.map(([t, x], k) => step(k + 1, t, x)).join("")}</ol>
       ${A ? `<p class="k slash">For admins</p><ol class="fw-help-list">${admin.map(([t, x], k) => step(k + 1, t, x)).join("")}</ol>` : ""}
       <div class="row"><button class="btn solid" data-act="help"><span>Got it</span></button></div>
+    </section>`;
+  }
+
+  // the replay slider: drag back through the war an hour at a time, or play it forward
+  function timeline(s) {
+    const start = s.started, end = Date.now(), hours = Math.max(1, Math.floor((end - start) / 3600000));
+    const at = ui.rewind == null ? hours : Math.round((ui.rewind - start) / 3600000);
+    const day = (t) => { const d = new Date(t); return `Day ${Math.floor((t - start) / 86400000) + 1} · ${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`; };
+    return `<section class="hud pad fw-time${ui.rewind != null ? " on" : ""}"><div class="row">
+      <button class="btn" data-act="replay" aria-label="${playing ? "Stop" : "Play the war from the start"}"><span>${playing ? "■ Stop" : "▶ Replay"}</span></button>
+      <input type="range" min="0" max="${hours}" step="1" value="${at}" data-act="rewind" aria-label="Go back in time">
+      <span class="k val">${ui.rewind == null ? "Live" : esc(day(ui.rewind))}</span>
+      ${ui.rewind != null ? `<button class="btn solid" data-act="live"><span>Back to live</span></button>` : ""}
+    </div>${ui.rewind != null ? `<p class="k">You're looking back in time${ui.admin ? ": Enemy command is hidden until you're back to live" : ""}.</p>` : ""}</section>`;
+  }
+  const TRAIT_TEXT = { attack: ["Slow attackers", "Fast attackers"], tough: ["Fragile", "Tough"], heal: ["Slow healing", "Fast healing"] };
+  const traitBadges = (f) => Object.keys(W.TRAITS).filter((k) => (f[k] ?? 1) !== 1).map((k) => `<span class="fw-badge">${TRAIT_TEXT[k][(f[k] ?? 1) > 1 ? 1 : 0]}${k === "heal" && f.heal === 0 ? ": none" : ` ×${f[k]}`}</span>`).join("");
+  // a front's card for everyone: tap its name on the map rim
+  function frontPanel(s, v, A) {
+    const f = s.fronts.find((x) => x.id === ui.front), held = s.own.filter((o, i) => o === "f" && s.of[i] === f.id).length;
+    const field = s.them.reduce((a, n, i) => a + (s.tf[i] === f.id ? n : 0), 0) + s.atk.reduce((a, n, i) => a + (s.af[i] === f.id ? n : 0), 0);
+    return `<section class="hud pad fw-sel fw-front" style="--hl:${f.color};--c:${f.color}">
+      <div class="row sb"><div class="row">${f.shield ? shieldIcon("fw-shield-ico lg") : `<span class="fw-dot big"></span>`}<div><p class="k slash">Enemy front</p><h3 class="h" style="color:${f.color}">${esc(f.name)}</h3></div></div><button class="btn" data-act="frontclose"><span>Close</span></button></div>
+      ${f.bio ? `<p class="fw-bio">${esc(f.bio).replace(/\n/g, "<br>")}</p>` : `<p class="k">${A ? "No story yet. Write one in Fronts → More." : "Intel on this front is still coming in."}</p>`}
+      <div class="stats"><div class="stat"><p class="k">Nodes held</p><p class="v">${held}</p></div><div class="stat"><p class="k">Troops in the field</p><p class="v">${field}</p></div>
+        <div class="stat"><p class="k">Status</p><p class="v sm">${!f.on ? "Out of the war" : f.shield ? "Shielded" : "Attackable"}</p></div></div>
+      ${traitBadges(f) ? `<div class="row tight">${traitBadges(f)}</div>` : ""}
     </section>`;
   }
 
@@ -276,17 +311,64 @@
       <div class="row tight">${W.PALETTE.map((c, k) => `<button class="sw" style="background:${c}" aria-label="${PALETTE_NAMES[k]}" aria-pressed="${c === f.color}" data-act="color" data-f="${id}" data-v="${c}"></button>`).join("")}<label class="wheel" data-on="${!W.PALETTE.includes(f.color)}" title="Any colour" style="--pick:${f.color}"><input type="color" aria-label="Pick any colour" value="${f.color}" data-act="color" data-f="${id}"></label></div>
       <label class="row"><span class="k lab">Direction</span><input type="range" min="0" max="355" step="5" value="${f.dir}" data-act="dir" data-f="${id}"><span class="k val" data-out>${f.dir}° ${dirs[Math.round(f.dir / 45) % 8]}</span></label>
       <label class="row"><span class="k lab">Width</span><input type="range" min="30" max="150" step="5" value="${f.span}" data-act="span" data-f="${id}"><span class="k val" data-out>${f.span}°</span></label>
+      ${frontMore(s, f)}
       <p class="k">${f.on ? `${mine} nodes in its region · ${s.own.filter((o, i) => o === "f" && s.of[i] === f.id).length} held · ${W.spare(s, f.id)} banked` : "Off: not in this war. Its settings are kept."}</p>
     </div>`;
   }
+  const PERSONAS = { Balanced: { attack: 1, tough: 1, heal: 1 }, Swarm: { attack: 1.5, tough: 0.75, heal: 1 }, Fortress: { attack: 0.75, tough: 1.75, heal: 1 }, Medics: { attack: 1, tough: 1, heal: 2.5 }, Berserk: { attack: 2, tough: 0.5, heal: 0 } };
+  const PILOTS = { Probe: { every: 4, commit: 10, waves: 1, target: "weak" }, Siege: { every: 2, commit: 20, waves: 2, target: "weak" }, Blitz: { every: 1, commit: 35, waves: 1, target: "core" }, Swarm: { every: 3, commit: 25, waves: 5, target: "random" }, Hunter: { every: 2, commit: 25, waves: 2, target: "orders" } };
+  const TARGETS = { weak: "Weakest", core: "Near the core", orders: "Major orders", random: "Random" };
+  const AIM = { weak: (t) => `weakest ${t}`, core: (t) => `${t} closest to Core Systems`, orders: (t) => `major-order ${t}`, random: (t) => `random ${t}` };
+  const sameAs = (a, b) => Object.keys(b).every((k) => a[k] === b[k]);
+  function autoText(s, f) {
+    const a = f.auto, now = Math.floor((W.spare(s, f.id) * a.commit) / 100), next = a.every - (s.hours % a.every) || a.every;
+    return `Every ${a.every === 1 ? "hour" : `${a.every} hours`} it moves ${a.commit}% of its bank (${now} troops right now) onto ${a.waves === 1 ? "its" : `up to ${a.waves} of its`} ${AIM[a.target](a.waves === 1 ? "target" : "targets")}${a.fronts ? ", other fronts included" : ""}. Next wave in ${next}h.`;
+  }
+  // personality, auto-pilot and story: tucked under "More" so the card stays short
+  function frontMore(s, f) {
+    const id = esc(f.id), open = ui.more[f.id], a = f.auto;
+    const chip = (label, act, on, extra = "") => `<button class="btn chip" data-act="${act}" data-f="${id}" data-v="${esc(label)}" aria-pressed="${on}"${extra}><span>${label}</span></button>`;
+    const slider = (act, k, lo, hi, step, val, out) => `<label class="row"><span class="k lab">${out[0]}</span><input type="range" min="${lo}" max="${hi}" step="${step}" value="${val}" data-act="${act}" data-k="${k}" data-f="${id}"><span class="k val" data-out data-unit="${out[1]}">${out[2](val)}</span></label>`;
+    return `<details${open ? " open" : ""} data-act="more" data-f="${id}" class="fw-more"><summary class="k">More: personality, auto-pilot, story</summary>
+      <div class="fw-sub"><p class="k slash">Personality</p>
+        <div class="row tight">${Object.entries(PERSONAS).map(([n, t]) => chip(n, "persona", sameAs(f, t))).join("")}</div>
+        ${slider("trait", "attack", 0.25, 2, 0.25, f.attack, ["Attack", "×", (x) => `×${x}`])}
+        ${slider("trait", "tough", 0.25, 2, 0.25, f.tough, ["Toughness", "×", (x) => `×${x}`])}
+        ${slider("trait", "heal", 0, 3, 0.25, f.heal, ["Healing", "×", (x) => `×${x}`])}
+        <p class="k">Attack: how fast its troops drain player nodes. Toughness: player hits on its nodes are divided by this. Healing: how fast its nodes heal.</p></div>
+      <div class="fw-sub"><div class="row sb"><p class="k slash">Auto-pilot</p><button class="btn${a.on ? " solid" : ""}" style="--c:${f.color}" data-act="autoon" data-f="${id}" aria-pressed="${a.on}"><span>${a.on ? "On" : "Off"}</span></button></div>
+        <div class="row tight">${Object.entries(PILOTS).map(([n, t]) => chip(n, "pilot", a.on && sameAs(a, t))).join("")}</div>
+        <p class="fw-auto-text">${a.on ? esc(autoText(s, f)) : "Off. Pick a style above to switch it on, then fine-tune it below."}</p>
+        <details class="fw-fine" data-act="fine" data-f="${id}"${ui.fine[f.id] ? " open" : ""}><summary class="k">Fine-tune</summary>
+          ${slider("autoset", "every", 1, 12, 1, a.every, ["Every", "h", (x) => `${x}h`])}
+          ${slider("autoset", "commit", 5, 60, 5, a.commit, ["Bank used", "%", (x) => `${x}%`])}
+          ${slider("autoset", "waves", 1, 6, 1, a.waves, ["Nodes", "", (x) => `${x}`])}
+          <div class="row tight"><span class="k lab">Targets</span>${Object.entries(TARGETS).map(([k, t]) => `<button class="btn chip" data-act="autotarget" data-f="${id}" data-v="${k}" aria-pressed="${a.target === k}"><span>${t}</span></button>`).join("")}</div>
+          <div class="row"><button class="btn chip" data-act="autofronts" data-f="${id}" aria-pressed="${a.fronts}"><span>${a.fronts ? "Also attacks other fronts" : "Leaves other fronts alone"}</span></button></div>
+        </details></div>
+      <div class="fw-sub"><p class="k slash">Story</p><textarea class="txt" id="fw-bio-${id}" maxlength="600" rows="4" data-act="bio" data-f="${id}" placeholder="Who are they? Players see this when they tap the front's name on the map.">${esc(f.bio)}</textarea><p class="k">Saved when you click away.</p></div>
+    </details>`;
+  }
+  // moves set to happen by themselves later
+  function queuePanel(s, v) {
+    if (!s.queue?.length) return "";
+    const when = (t) => new Date(t).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" });
+    const what = (m) => m[0] === "place" ? `${v.fn(m[1].front)} +${m[1].n} ${m[1].node}` : m[0] === "pull" ? `pull ${m[1].n} ${m[1].node}` : m[0] === "say" ? `“${m[1].text}”` : m[0];
+    return `<div class="fw-plan fw-queue"><p class="k slash">Scheduled</p>${s.queue.map((q) => `<div class="row fw-plan-row"><span class="k">⏱ ${esc(when(q.at))}</span><span>${esc(q.moves.map(what).join(" · ").slice(0, 160))}</span><button class="btn" style="--c:${RED}" data-act="unschedule" data-id="${esc(q.id)}"><span>Cancel</span></button></div>`).join("")}</div>`;
+  }
+  function schedRow() {
+    const soon = new Date(Date.now() + 3600000), pad = (n) => String(n).padStart(2, "0");
+    const local = `${soon.getFullYear()}-${pad(soon.getMonth() + 1)}-${pad(soon.getDate())}T${pad(soon.getHours())}:00`;
+    return `<div class="fw-sched"><div class="row"><span class="k">Or at</span><input class="txt" type="datetime-local" id="fw-when" value="${local}" aria-label="When"><input class="txt" id="fw-say" maxlength="280" placeholder="War log line at that time (optional)" aria-label="War log line"><button class="btn" style="--c:${RED}" data-act="schedule"><span>⏱ Schedule</span></button></div></div>`;
+  }
   function planPanel(s, v) {
-    if (!ui.plan.length) return `<p class="k">Ready several moves to push them together: tap a node, then “+ Ready”.</p>`;
+    if (!ui.plan.length) return `<p class="k">Ready several moves to push them together, now or at a set time: tap a node, then “+ Ready”.</p>${queuePanel(s, v)}`;
     const per = {}; for (const p of ui.plan) if (p.type === "place") per[p.front] = (per[p.front] ?? 0) + p.n;
     const over = Object.entries(per).filter(([f, n]) => n > W.spare(s, f));
     return `<div class="fw-plan"><div class="row sb"><p class="k slash">Ready to push · ${ui.plan.length} move${ui.plan.length > 1 ? "s" : ""}</p><p class="k">${Object.entries(per).map(([f, n]) => `${esc(v.fn(f))} ${n} of ${W.spare(s, f)} banked`).join(" · ")}</p></div>
       ${ui.plan.map((p, k) => `<div class="row fw-plan-row" style="--c:${p.type === "place" ? v.fc(p.front) : RED}"><span class="fw-dot"></span><button class="link" data-act="planpick" data-k="${k}">${esc(p.node)}</button><span>${p.type === "place" ? `${esc(v.fn(p.front))} moves ${p.n} on` : `pull ${p.n} off`}</span><button class="btn" data-act="planminus" data-k="${k}" aria-label="10 fewer">−10</button><button class="btn" data-act="planplus" data-k="${k}" aria-label="10 more">+10</button><button class="btn" style="--c:${RED}" data-act="planrm" data-k="${k}" aria-label="Remove">✕</button></div>`).join("")}
       ${over.length ? `<p class="fw-msg">${over.map(([f]) => `${esc(v.fn(f))} hasn't banked that many.`).join(" ")}</p>` : ""}
-      <div class="row"><button class="btn solid" style="--c:${RED}" data-act="push"${over.length ? " disabled" : ""}>Push all ${ui.plan.length}</button><button class="btn" data-act="planclear">Clear</button></div></div>`;
+      <div class="row"><button class="btn solid" style="--c:${RED}" data-act="push"${over.length ? " disabled" : ""}>Push all ${ui.plan.length} now</button><button class="btn" data-act="planclear">Clear</button></div>${schedRow()}</div>${queuePanel(s, v)}`;
   }
   function pwPanel() {
     return `<details${ui.pw ? " open" : ""} data-act="pwbox"><summary class="k">Admin passwords (${locks.length})</summary><div class="fw-pw">
@@ -302,7 +384,7 @@
     const arcs = FR.map((f) => {
       const lower = Math.cos((f.dir * Math.PI) / 180) < -0.2, R = lower ? 526 : 512, [x0, y0] = P(f.dir - f.span / 2, R), [x1, y1] = P(f.dir + f.span / 2, R);
       const mine = ids.filter((i) => v.reg[i] === f.id), held = mine.filter((i) => s.own[i] === "f").length;
-      return { id: `fw-arc-${f.id}`, color: f.color, label: `${f.name.toUpperCase()} · ${held}/${mine.length}`, d: lower ? `M${f1(x1)} ${f1(y1)}A${R} ${R} 0 0 0 ${f1(x0)} ${f1(y0)}` : `M${f1(x0)} ${f1(y0)}A${R} ${R} 0 0 1 ${f1(x1)} ${f1(y1)}` };
+      return { id: `fw-arc-${f.id}`, fid: f.id, name: f.name, color: f.color, label: `${f.name.toUpperCase()} · ${held}/${mine.length}`, d: lower ? `M${f1(x1)} ${f1(y1)}A${R} ${R} 0 0 0 ${f1(x0)} ${f1(y0)}` : `M${f1(x0)} ${f1(y0)}A${R} ${R} 0 0 1 ${f1(x1)} ${f1(y1)}` };
     });
     const wedges = FR.map((f) => {
       const r = RIM - 4, [x0, y0] = P(f.dir - f.span / 2, r), [x1, y1] = P(f.dir + f.span / 2, r);
@@ -329,6 +411,7 @@
       ...ids.filter((i) => s.atk[i] > 0 && !orderAt(i)).map((i) => mark(i, fc(s.af[i]), "2 3", "ping", `⚔ ${s.atk[i]} · ${Math.ceil(s.hp[i])} HP`)),
       ...ids.filter((i) => (rate(i) > 0 || s.hp[i] < 100) && !orderAt(i) && !s.atk[i]).map((i) => mark(i, colOf(i), "6 5", rate(i) > 0 ? "ping" : "", `${Math.ceil(s.hp[i])} HP`)),
       ...ui.plan.map((p) => { const i = W.nodeOf(p.node); return i == null ? "" : mark(i, p.type === "place" ? fc(p.front) : RED, "3 4", "", `${p.type === "place" ? "+" : "−"}${p.n} READY`); }),
+      ...(ui.admin && ui.rewind == null ? (s.queue ?? []).flatMap((q) => q.moves.filter((m) => m[0] === "place").map((m) => { const i = W.nodeOf(m[1].node); return i == null ? "" : mark(i, fc(m[1].front), "1 4", "", `⏱ +${m[1].n} ${new Date(q.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`); })) : []),
       ...open.map((o) => mark(o.node, "#fff", "", "ping", `${o.kind === "take" ? "▲ TAKE" : "■ HOLD"}${s.hp[o.node] < 100 ? ` ${Math.ceil(s.hp[o.node])}` : ""}`))
     ].join("");
     const counts = ids.filter((i) => s.them[i] > 0).map((i) => { const t = String(s.them[i]), w = 10 + t.length * 9, y = N[i].y - (i === HQ ? 78 : 30), c = fc(s.tf[i]); return `<g pointer-events="none"><rect x="${f1(N[i].x - w / 2)}" y="${f1(y)}" width="${w}" height="20" fill="#000" stroke="${c}" stroke-width="1.5"/><text x="${f1(N[i].x)}" y="${f1(y + 15)}" class="fw-count" fill="${c}">${t}</text></g>`; }).join("");
@@ -342,14 +425,14 @@
       <g clip-path="url(#fw-disc)">${terr}<rect width="1000" height="1000" fill="url(#fw-scan)"/></g>
       <g fill="none" stroke="${OURS}" stroke-opacity=".08">${STATIC.rings}</g><g stroke="${OURS}">${STATIC.ticks}</g>
       <circle cx="500" cy="500" r="${RIM}" fill="none" stroke="${OURS}" stroke-opacity=".35" stroke-width="1.5"/>${STATIC.compass}
-      ${wedges}${arcs.map((a) => `<text class="fw-arc" fill="${a.color}"><textPath href="#${esc(a.id)}" startOffset="50%" text-anchor="middle">${esc(a.label)}</textPath></text>`).join("")}
+      ${wedges}${arcs.map((a) => `<text class="fw-arc" fill="${a.color}" pointer-events="bounding-box" data-act="frontinfo" data-f="${esc(a.fid)}" role="button" tabindex="0" aria-label="About ${esc(a.name)}"><textPath href="#${esc(a.id)}" startOffset="50%" text-anchor="middle">${esc(a.label)}</textPath></text>`).join("")}
       ${edges}${nodes}${hq}${marks}${counts}${pick}
     </svg></section>`;
   }
   const mark = (i, color, dash, cls, label) => `<g class="${cls}" pointer-events="none"><circle cx="${f1(N[i].x)}" cy="${f1(N[i].y)}" r="${i === HQ ? 74 : 22}" fill="none" stroke="${color}" stroke-width="3"${dash ? ` stroke-dasharray="${dash}"` : ""}/><text x="${f1(N[i].x)}" y="${f1(N[i].y - (i === HQ ? 96 : 46))}" class="fw-mark" fill="${color}">${esc(label)}</text></g>`;
 
   // admin only, while the war runs and Edit board is off: tap nodes to gather a group, then ready them all at once
-  const groupOn = () => ui.admin && ui.multi && !ui.edit;
+  const groupOn = () => ui.admin && ui.rewind == null && ui.multi && !ui.edit;
   const multiBtn = () => (ui.admin && !ui.edit ? `<button class="btn" data-act="multi" aria-pressed="${ui.multi}"><span>${ui.multi ? "Select several: on" : "Select several"}</span></button>` : "");
   function groupPanel(s, v) {
     const { fn, fc } = v, g = ui.group;
@@ -385,7 +468,7 @@
         : own === "u" ? (fronts.length ? `Open to ${fronts.map(fn).join(", ")}${ADJ[sel].some((j) => s.own[j] === "f") ? "" : " from the map edge"}. Troops you move here wear it down ${W.DRAIN} HP/h each.` : "Behind player lines. Take a node next to it first, or come in from the outer edge.")
           : `Players need ${need(sel)} troops to take it. Troops here soak up their hits${heals(sel) ? ` and heal it ${W.REGEN} HP/h` : ""}.${siege ? ` ${siege}` : fronts.length > 1 ? ` ${fronts.slice(1).map(fn).join(", ")} can attack it from next door.` : ""}`)
       : own === "u" ? (s.them[sel] ? "Send troops to knock theirs off; the rest repair it." : s.hp[sel] < 100 ? "Send troops to repair it." : border(sel) ? "Ours, on the front line." : "Ours, safe behind our lines.")
-        : W.shielded(s, sel) ? `${fn(s.of[sel])} is shielded: it can't be attacked right now.` : s.atk[sel] > 0 ? `Two enemy fronts are fighting over it.${touching(sel) ? ` Send ${need(sel)} troops to take it while they're busy.` : ""}` : touching(sel) ? `Send ${need(sel)} troops to take it. Yours push theirs off first, then hit for ${W.HIT} HP each.` : "Behind enemy lines. Take a node next to it first.";
+        : W.shielded(s, sel) ? `${fn(s.of[sel])} is shielded: it can't be attacked right now.` : s.atk[sel] > 0 ? `Two enemy fronts are fighting over it.${touching(sel) ? ` Send ${need(sel)} troops to take it while they're busy.` : ""}` : touching(sel) ? `Send ${need(sel)} troops to take it. Yours push theirs off first, then hit for ${f1(W.hitOn(s, sel))} HP each.` : "Behind enemy lines. Take a node next to it first.";
     const canSend = W.canSend(s, sel);
     const max = s.war !== "on" || s.paused ? 0 : A ? (ui.edit ? 0 : Math.max(0, ...fronts.map((f) => W.spare(s, f)), s.them[sel] || 0)) : canSend ? Math.max(s.troops, need(sel)) : 0;
     const amt = Math.max(1, Math.min(ui.amt, max || 1));
@@ -437,6 +520,33 @@
       <p class="k"><button class="link" data-act="usekey">Use a password instead</button></p>${msgLine()}</section>`;
   }
 
+  // ---- replay ----
+  function stopPlay() { clearInterval(playing); playing = 0; }
+  function togglePlay(s) {
+    if (playing) { stopPlay(); return render(); }
+    if (!s) return;
+    ui.rewind = s.started; ui.front = null;
+    playing = setInterval(() => {
+      ui.rewind += 3600000;
+      if (ui.rewind >= Date.now()) { stopPlay(); ui.rewind = null; }
+      render();
+    }, 350);
+    render();
+  }
+  // the readied moves (and an optional war log line) as one "later" move
+  async function schedule(s) {
+    if (!ui.admin || ui.busy) return;
+    const when = Date.parse(box.querySelector("#fw-when")?.value ?? ""), text = (box.querySelector("#fw-say")?.value ?? "").trim();
+    if (!(when > Date.now())) return say("Pick a time in the future.");
+    const moves = ui.plan.map((p) => (p.type === "place" ? ["place", { node: p.node, front: p.front, n: p.n }] : ["pull", { node: p.node, n: p.n }]));
+    if (text) moves.push(["say", { text }]);
+    if (!moves.length) return say("Ready some moves, or write a war log line, first.");
+    const id = Math.random().toString(36).slice(2, 10), d = { id, at: new Date(when).toISOString(), moves, label: `${moves.length} move${moves.length > 1 ? "s" : ""}` };
+    const test = structuredClone(s), why = W.apply(test, ["later", new Date().toISOString(), d]);
+    if (why) return say(why);
+    const c = await post(["later", d]);
+    if (c) { setPending([...pending(), ["later", c.created_at, d]]); setPlan([]); say(`Scheduled for ${new Date(when).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}. Nobody sees it coming until then.`, true); }
+  }
   // ---- input ----
   function pickNode(i) {
     ui.msg = "";
@@ -464,7 +574,7 @@
     const t = e.target.closest("[data-act],[data-node]");
     if (!t || !box.contains(t)) return;
     if (t.dataset.node != null && !t.dataset.act) { pickNode(Number(t.dataset.node)); return render(); }
-    if (t.matches("input,details")) return;
+    if (t.matches("input,textarea,details")) return;
     const a = t.dataset.act, f = t.dataset.f, n = Number(t.dataset.n), node = ui.pick != null ? N[ui.pick].name : null;
     const amt = () => Number(box.querySelector('.fw-amt input[type=number]')?.value) || ui.amt;
     const { s } = state();
@@ -499,6 +609,17 @@
       case "groupall": ui.group = N.map((_, i) => i).filter((i) => s.own[i] === "u" && W.frontsFor(s, i).includes(f)); ui.msg = ""; return render();
       case "groupplace": return readyMany("place", f, amt(), ui.group.filter((i) => canGroupPlace(s, i, f)), s);
       case "grouppull": return readyMany("pull", undefined, amt(), ui.group.filter((i) => s.them[i] > 0), s);
+      case "frontinfo": ui.front = f; ui.msg = ""; return render();
+      case "frontclose": ui.front = null; return render();
+      case "replay": return togglePlay(s);
+      case "live": stopPlay(); ui.rewind = null; return render();
+      case "persona": return move("front", { id: f, ...PERSONAS[t.dataset.v] });
+      case "pilot": { const fr = s.fronts.find((x) => x.id === f); return move("front", { id: f, auto: { ...fr.auto, ...PILOTS[t.dataset.v], on: true } }); }
+      case "autoon": { const fr = s.fronts.find((x) => x.id === f); return move("front", { id: f, auto: { ...fr.auto, on: !fr.auto.on } }, fr.auto.on ? null : `Put ${fr.name} on auto-pilot? ${autoText(s, { ...fr, auto: { ...fr.auto, on: true } })}`); }
+      case "autotarget": { const fr = s.fronts.find((x) => x.id === f); return move("front", { id: f, auto: { ...fr.auto, target: t.dataset.v } }); }
+      case "autofronts": { const fr = s.fronts.find((x) => x.id === f); return move("front", { id: f, auto: { ...fr.auto, fronts: !fr.auto.fronts } }); }
+      case "unschedule": return move("cancel", { id: t.dataset.id }, "Cancel this scheduled move?");
+      case "schedule": return schedule(s);
       case "help": ui.help = !ui.help; render(); if (!ui.help) box.querySelector(".fw-help-btn")?.focus(); return;
       case "level": ui.level = t.dataset.v; return render();
       case "start": return move("start", { level: ui.level, fronts: s?.fronts ?? undefined }, s ? "Start a new war? The board is cleared for everyone." : null);
@@ -551,20 +672,26 @@
       box.querySelectorAll(".fw-amt input").forEach((x) => { if (x !== t) x.value = n; });
       box.querySelectorAll("[data-amt]").forEach((x) => { x.textContent = n; });
     }
+    if (a === "trait" || a === "autoset") { const out = t.parentElement.querySelector("[data-out]"), u = out.dataset.unit; out.textContent = u === "×" ? `×${t.value}` : `${t.value}${u}`; }
+    if (a === "rewind") { stopPlay(); const st = state().s; if (!st) return; const h = Number(t.value), max = Number(t.max); ui.rewind = h >= max ? null : st.started + h * 3600000; render(); box.querySelector('[data-act="rewind"]')?.focus(); }
     if (a === "dir" || a === "span") { const out = t.parentElement.querySelector("[data-out]"), dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]; out.textContent = a === "dir" ? `${t.value}° ${dirs[Math.round(t.value / 45) % 8]}` : `${t.value}°`; }
   }
   // sliders, names and the colour wheel send one move when you let go, not one per step
   function onChange(e) {
     const t = e.target, a = t.dataset.act, f = t.dataset.f;
     if (a === "dir" || a === "span") move("front", { id: f, [a]: Number(t.value) });
+    if (a === "trait") move("front", { id: f, [t.dataset.k]: Number(t.value) });
+    if (a === "autoset") { const fr = state().s.fronts.find((x) => x.id === f); move("front", { id: f, auto: { ...fr.auto, [t.dataset.k]: Number(t.value) } }); }
+    if (a === "bio") move("front", { id: f, bio: t.value.trim().slice(0, 600) });
     if (a === "rename") move("front", { id: f, name: t.value.trim().slice(0, 28) || "Unnamed front" });
     if (a === "color" && t.type === "color" && /^#[0-9a-f]{6}$/i.test(t.value)) move("front", { id: f, color: t.value.toLowerCase() });
   }
   function onKey(e) {
+    if (e.target.dataset?.act === "frontinfo" && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); ui.front = e.target.dataset.f; return render(); }
     const g = e.target.closest?.("[data-node]");
     if (g && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pickNode(Number(g.dataset.node)); render(); box.querySelector(`[data-node="${ui.pick}"]`)?.focus({ preventScroll: true }); }
   }
-  function onToggle(e) { if (e.target.matches?.('details[data-act="fronts"]')) ui.fronts = e.target.open; if (e.target.matches?.('details[data-act="pwbox"]')) ui.pw = e.target.open; }
+  function onToggle(e) { if (e.target.matches?.('details[data-act="fronts"]')) ui.fronts = e.target.open; if (e.target.matches?.('details[data-act="pwbox"]')) ui.pw = e.target.open; if (e.target.matches?.('details[data-act="more"]')) ui.more[e.target.dataset.f] = e.target.open; if (e.target.matches?.('details[data-act="fine"]')) ui.fine[e.target.dataset.f] = e.target.open; }
 
   async function show(el, nodeName) {
     if (nodeName) { const i = W.nodeOf(nodeName); if (i != null) ui.pick = i; }

@@ -73,3 +73,47 @@ console.log('ALL OK (battle)');
   s=W.replay([...base,["front",at(0),{id:"b",shield:false}],["send",at(0),{node:"G-01",n:10}]],T0+60e3); assert.equal(s.troops,90);
 }
 console.log('ALL OK (shield)');
+// personalities: attack speeds up the drain, tough cuts player hits, heal changes healing
+{ const fr=(t)=>[{id:"a",name:"A",dir:0,span:90,...t}];
+  const drain=(t)=>W.replay([["start",at(0),{fronts:fr(t)}],["place",at(0),{node:en,front:"a",n:40}]],T0+2*H+1).hp[e];
+  assert.equal(drain({}),80); assert.equal(drain({attack:2}),60); assert.equal(drain({attack:0.5}),90);
+  const hit=(t)=>{const s=W.replay([["start",at(0),{fronts:fr(t)}],["pool",at(0),{n:100}],["own",at(0),{node:en,front:"a"}],["send",at(0.5),{node:en,n:10}]],T0+H/2+1);return s.hp[e];};
+  assert.equal(hit({}),75); assert.equal(hit({tough:2}),87.5);
+  const heal=(t)=>W.replay([["start",at(0),{fronts:fr(t)}],["own",at(0),{node:en,front:"a"}],["hp",at(0),{node:en,hp:50}],["troops",at(0),{node:en,n:5}]],T0+4*H+1).hp[e];
+  assert.equal(heal({}),54); assert.equal(heal({heal:0}),50); assert.equal(heal({heal:2.5}),60);
+  const v=W.view(W.replay([["start",at(0),{fronts:fr({tough:2})}],["own",at(0),{node:en,front:"a"}]],T0+1)); assert.equal(v.nodes[e].need,80);
+}
+// scheduled moves happen at their time, can be cancelled, and are refused for the past
+{ const base=[["start",at(0),{}]], L=(h,id,mv)=>["later",at(1),{id,at:at(h),moves:mv}];
+  let s=W.replay([...base,L(5,"x",[["place",{node:en,front:"a",n:30}],["say",{text:"Here they come"}]])],T0+4*H); assert.equal(s.them[e],0); assert.equal(s.queue.length,1);
+  s=W.replay([...base,L(5,"x",[["place",{node:en,front:"a",n:30}],["say",{text:"Here they come"}]])],T0+6*H); assert.equal(s.them[e],30); assert.equal(s.queue.length,0); assert.equal(s.feed.find((f)=>f.kind==="admin").text,"Here they come");
+  assert.equal(s.hp[e],100-30*0.25, "drained one hour after it landed at 5:00");
+  s=W.replay([...base,L(5,"x",[["place",{node:en,front:"a",n:30}]]),["cancel",at(2),{id:"x"}]],T0+6*H); assert.equal(s.them[e],0);
+  s=W.replay([...base,["later",at(3),{id:"y",at:at(2),moves:[["say",{text:"x"}]]}]],T0+6*H); assert.match(s.rejected[0].why,/between now/);
+  s=W.replay([...base,["later",at(1),{id:"z",at:at(2),moves:[["send",{node:en,n:5}]]}]],T0+6*H); assert.match(s.rejected[0].why,/Nothing that can be scheduled/);
+}
+// auto-pilot: every N hours it puts part of its bank onto its targets, the same on every replay
+{ const auto={on:true,every:2,commit:20,waves:2,target:"weak"}, mv=[["start",at(0),{fronts:[{id:"a",name:"A",dir:0,span:90,auto}]}]];
+  let s=W.replay(mv,T0+H+1); assert.equal(s.them.reduce((x,y)=>x+y,0),0);
+  s=W.replay(mv,T0+2*H+1); const placed=s.them.filter((x)=>x>0); assert.deepEqual(placed,[70,70]); assert.equal(W.spare(s,"a"),560);
+  const s2=W.replay(mv,T0+2*H+1); assert.deepEqual(s2.them,s.them);
+  s=W.replay(mv,T0+4*H+1); assert.equal(W.spare(s,"a"),560-112);
+  console.log('auto', s.feed.slice(0,3).map((f)=>f.text).join(' / '));
+  const off=W.replay([["start",at(0),{fronts:[{id:"a",name:"A",dir:0,span:90,auto:{...auto,on:false}}]}]],T0+4*H+1); assert.equal(W.spare(off,"a"),700);
+}
+// a snapshot carries on exactly like a full replay
+{ const auto={on:true,every:1,commit:15,waves:3,target:"random",fronts:true};
+  const mv=[["start",at(0),{fronts:[{id:"a",name:"A",dir:0,span:120,auto},{id:"b",name:"B",dir:180,span:120,auto:{...auto,target:"core"}}]}],
+    ["earn",at(1),{kind:"buy",n:500}],["send",at(7.2),{node:en,n:40}],["later",at(3),{id:"q",at:at(20),moves:[["say",{text:"late"}]]}],["send",at(30.5),{node:en,n:40}]];
+  const snap=JSON.parse(JSON.stringify(W.snapshot(mv,T0+12.5*H)));
+  for (const h of [12.5,13,20.5,40]) assert.deepEqual(JSON.parse(JSON.stringify(W.resume(snap,mv,T0+h*H))),JSON.parse(JSON.stringify(W.replay(mv,T0+h*H))),'at '+h);
+  assert.deepEqual(W.resume({...snap,rules:-1},mv,T0+40*H).feed,W.replay(mv,T0+40*H).feed);
+}
+console.log('ALL OK (traits, later, auto, snapshot)');
+{ // view gives eta: hours until a player node falls, null when nothing is on it
+  const g=N.findIndex(n=>n.k===6 && W.angDiff(n.deg,0)<20);
+  const r=W.replay([["start",at(0)],["front",at(0),{id:"a",name:"A",color:"#ff0000",dir:0,span:40}],["troops",at(0),{node:N[g].name,front:"a",n:10}]],T0+30*60e3), v=W.view(r);
+  const x=v.nodes[g]; assert.ok(x.them>0 && x.eta>0, JSON.stringify(x)); assert.equal(x.eta, Math.ceil(x.hp/(x.them*W.DRAIN)));
+  assert.ok(v.nodes.filter((n,i)=>i!==g && !n.them).every(n=>n.eta===null));
+  console.log("ALL OK (eta)", x.name, x.eta+"h");
+}

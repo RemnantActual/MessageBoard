@@ -491,6 +491,23 @@ details .old { padding: 18px 0; border-bottom: 1px solid var(--rule); }
 .fw-log p span { display: inline-block; width: 9.5em; color: #5d6b65; }
 .fw-foot { text-align: right; }
 .fw-help-btn { margin-top: 10px; }
+.fw .chip { min-height: 36px; padding: 0 10px; font-size: 12px; }
+.fw-more { border-top: 1px solid color-mix(in srgb, var(--c) 35%, transparent); padding-top: 8px; }
+.fw-more > summary, .fw-fine > summary { cursor: pointer; }
+.fw-sub { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding: 10px; border: 1px solid color-mix(in srgb, var(--c) 30%, transparent); background: #030605; }
+.fw-auto-text { margin: 0; color: #c9d2ce; font-size: 15px; line-height: 1.4; }
+.fw textarea.txt { width: 100%; box-sizing: border-box; background: #030605; color: var(--text); border: 1px solid var(--rule-hi); font: 15px/1.45 var(--sans, inherit); padding: 8px 10px; resize: vertical; }
+.fw-badge { font: 12px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; padding: 4px 8px; border: 1px solid var(--c); color: var(--c); }
+.fw-bio { margin: 0; color: #d6dedb; line-height: 1.5; white-space: normal; }
+.fw-dot.big { width: 18px; height: 18px; }
+.fw-shield-ico.lg { width: 40px; height: 48px; margin-right: 12px; color: var(--c); filter: drop-shadow(0 0 6px var(--c)); }
+.fw-arc { cursor: pointer; }
+.fw-arc:hover, .fw-arc:focus { stroke: #fff; stroke-width: 1px; outline: none; }
+.fw-time .row { flex-wrap: nowrap; }
+.fw-time input[type=range] { flex: 1 1 auto; min-width: 80px; }
+.fw-time.on { border-color: color-mix(in srgb, #ffd27a 60%, transparent) !important; }
+.fw-sched .row { flex-wrap: wrap; }
+.fw-sched input[type=datetime-local] { flex: 0 1 220px; color-scheme: dark; }
 .fw-shield-ico { width: 20px; height: 24px; flex: none; margin-right: 8px; color: var(--c, currentColor); vertical-align: middle; }
 .fw-shield-ico.sm { width: 14px; height: 17px; margin-right: 6px; color: inherit; }
 .fw-help { gap: 12px !important; border-color: color-mix(in srgb, var(--acc, var(--ours)) 45%, transparent) !important; }
@@ -965,7 +982,7 @@ function showWar() {
   if (window.FrontWarUI) return go();
   if (document.getElementById("fw-script")) return;
   const add = (id, src, then) => { const s = document.createElement("script"); s.id = id; s.src = src; s.onload = then; s.onerror = () => { s.remove(); box.innerHTML = '<p class="note">The war didn\'t load. Check your connection and open the tab again.</p>'; }; document.head.append(s); };
-  add("fw-rules", "war/front.js?v=6", () => add("fw-script", "war/front-ui.js?v=14", go));
+  add("fw-rules", "war/front.js?v=8", () => add("fw-script", "war/front-ui.js?v=16", go));
 }
 
 renderOrders([]); // so the bar is there from the start

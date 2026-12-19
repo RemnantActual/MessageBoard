@@ -24,6 +24,9 @@
 //                                                     shield: players can't attack its nodes (they can still clear their own)
 //   ["unfront", t, { id }]                            admin: remove a front for good
 //   ["say", t, { text }]                              admin: a line in the war log
+//   ["later", t, { id, at, moves: [[type, data], ...], label? }]   admin: moves that happen by themselves at "at"
+//   ["cancel", t, { id }]                             admin: drop a "later" that hasn't happened yet
+// A front can also have: shield, bio, a personality (attack, tough, heal) and auto (auto-pilot, see AUTO).
 // node is a node's name, like "G-01", or "Core Systems".
 (function (root, make) {
   if (typeof module === "object" && module.exports) module.exports = make();
@@ -48,6 +51,17 @@
     guard: 4, // the node fights back like this many extra defenders
     back: 0.1 // attackers knocked back per defender (and guard) per hour (times luck)
   };
+  // A front's personality: each is times the normal rate, from 0 (heal only) or 0.25 to 2.
+  //   attack: how fast its troops drain player nodes (and hit in front battles)
+  //   tough:  how much player hits on its nodes are cut down (2 = they do half)
+  //   heal:   how fast its nodes heal while its troops sit on them
+  const TRAITS = { attack: [0.25, 2], tough: [0.25, 2], heal: [0, 3] };
+  // Auto-pilot: every "every" hours the front puts "commit"% of its bank onto up to "waves" nodes it can reach,
+  // picked by "target": weak (lowest health), core (closest to Core Systems), orders (the major order's
+  // nodes first), random. "fronts": it may attack other fronts too. Picks are rolled like battles.
+  const AUTO = { every: [1, 12, 3], commit: [5, 60, 20], waves: [1, 6, 2], targets: ["weak", "core", "orders", "random"] };
+  const LATER_MAX_DAYS = 30, LATER_MAX_MOVES = 60, LATER_TYPES = ["place", "pull", "order", "clearorders", "say", "front", "pause", "resume", "end", "own", "troops", "hp", "bank", "pool"];
+  const RULES = 3; // bump when the rules change, so saved snapshots from older rules aren't used
   const FEED_MAX = 60, REJECT_MAX = 20;
   const PALETTE = ["#ffb22e", "#ff4d4d", "#b48cff", "#1ff2ff", "#ff2fe0", "#ffe14a", "#ff8a3d", "#c7cfe0"];
   const DEFAULT_FRONTS = [{ id: "a", name: "Front 1", color: "#ffb22e", dir: 0, span: 90 }];
@@ -103,13 +117,17 @@
     for (const f of fronts) { if (f.on === false) continue; const d = angDiff(N[i].deg, f.dir); if (d <= f.span / 2 && d < bd) { best = f.id; bd = d; } }
     return best;
   };
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const trait = (s, f, k) => frontById(s, f)?.[k] ?? 1;
+  // health one player troop takes off an enemy node (less on a tough front's)
+  const hitOn = (s, i) => (s.own[i] === "f" ? HIT / trait(s, s.of[i], "tough") : HIT);
   const spare = (s, f) => (s.total[f] ?? 0) - s.them.reduce((a, v, i) => a + (s.tf[i] === f ? v : 0), 0) - s.atk.reduce((a, v, i) => a + (s.af[i] === f ? v : 0), 0);
   // fronts that can attack another front's node: one with ground next to it, if no other front is attacking it
   const attackersFor = (s, i) => (s.own[i] !== "f" ? [] : ids(s).filter((f) => f !== s.of[i] && (s.af[i] == null || s.af[i] === f) && ADJ[i].some((j) => s.own[j] === "f" && s.of[j] === f)));
   const touching = (s, i) => s.own[i] === "f" && ADJ[i].some((j) => s.own[j] === "u");
   const edge = (i) => N[i].k === 6;
   const live = (s) => s.war === "on" && !s.paused;
-  const rate = (s, i) => (s.own[i] === "u" ? s.them[i] * DRAIN : 0);
+  const rate = (s, i) => (s.own[i] === "u" && s.them[i] ? s.them[i] * DRAIN * trait(s, s.tf[i], "attack") : 0);
   const heals = (s, i) => s.own[i] === "f" && s.them[i] > 0 && !s.atk[i];
   // where players can send: an enemy node next to ours, or one of ours that is under attack or hurt
   const shielded = (s, i) => s.own[i] === "f" && frontById(s, s.of[i])?.shield === true;
@@ -137,7 +155,7 @@
       own: N.map(() => "u"), of: N.map(() => null), hp: N.map(() => 100), them: N.map(() => 0), tf: N.map(() => null),
       atk: N.map(() => 0), af: N.map(() => null), bat: N.map(() => null), // front-v-front: attackers, their front, the battle so far
       fronts, total: Object.fromEntries(fronts.map((f) => [f.id, Math.round(FRONT_TROOPS * LEVEL[level])])),
-      troops: 0, orders: [], feed: [], rejected: [], stats: { earned: 0, sent: 0, taken: 0, lost: 0 }
+      troops: 0, orders: [], feed: [], rejected: [], queue: [], stats: { earned: 0, sent: 0, taken: 0, lost: 0 }
     };
     say(s, "war", "A new war has begun.");
     return s;
@@ -148,8 +166,16 @@
       id: String(f.id), name: String(f.name ?? "Front").slice(0, 28) || "Front",
       color: /^#[0-9a-f]{6}$/i.test(f.color ?? "") ? f.color.toLowerCase() : PALETTE[0],
       dir: (((Math.round(Number(f.dir) || 0)) % 360) + 360) % 360,
-      span: Math.min(150, Math.max(30, Math.round(Number(f.span) || 90))), on: f.on !== false, shield: f.shield === true
+      span: Math.min(150, Math.max(30, Math.round(Number(f.span) || 90))), on: f.on !== false, shield: f.shield === true,
+      bio: String(f.bio ?? "").trim().slice(0, 600),
+      ...Object.fromEntries(Object.entries(TRAITS).map(([k, [lo, hi]]) => [k, clamp(Math.round((Number(f[k] ?? 1) || (k === "heal" && Number(f[k]) === 0 ? 0 : 1)) * 4) / 4, lo, hi)])),
+      auto: cleanAuto(f.auto)
     };
+  }
+  function cleanAuto(a) {
+    if (!a || typeof a !== "object") return { on: false, every: AUTO.every[2], commit: AUTO.commit[2], waves: AUTO.waves[2], target: "weak", fronts: false };
+    const num = (v, [lo, hi, def]) => clamp(Math.round(Number(v ?? def)) || def, lo, hi);
+    return { on: a.on === true, every: num(a.every, AUTO.every), commit: num(a.commit, AUTO.commit), waves: num(a.waves, AUTO.waves), target: AUTO.targets.includes(a.target) ? a.target : "weak", fronts: a.fronts === true };
   }
   function settle(s, i, kind, state, text) {
     const o = s.orders.find((x) => x.node === i && x.kind === kind && x.state === "open");
@@ -175,8 +201,9 @@
   function battle(s, i) {
     const A = s.af[i], D = s.of[i], b = (s.bat[i] ??= { hours: 0, lostA: 0, lostD: 0, hp0: s.hp[i] });
     const la = 0.5 + roll(s, i, 0), ld = 0.5 + roll(s, i, 1), a = s.atk[i], d = s.them[i];
-    const kd = Math.min(d, Math.round(a * BATTLE.kill * la)), ka = Math.min(a, Math.round((d + BATTLE.guard) * BATTLE.back * ld));
-    s.hp[i] = Math.max(0, Math.round((s.hp[i] - a * BATTLE.hit * la) * 10) / 10);
+    const atA = trait(s, A, "attack"), toD = trait(s, D, "tough");
+    const kd = Math.min(d, Math.round(a * BATTLE.kill * la * atA)), ka = Math.min(a, Math.round((d + BATTLE.guard) * BATTLE.back * ld * toD));
+    s.hp[i] = Math.max(0, Math.round((s.hp[i] - (a * BATTLE.hit * la * atA) / toD) * 10) / 10);
     s.them[i] -= kd; s.atk[i] -= ka; b.hours++; b.lostA += ka; b.lostD += kd;
     const where = N[i].name;
     if (s.hp[i] <= 0) {
@@ -196,12 +223,32 @@
     for (let i = 0; i < N.length; i++) {
       const r = rate(s, i);
       if (r > 0) s.hp[i] = Math.max(0, s.hp[i] - r);
-      else if (heals(s, i)) s.hp[i] = Math.min(100, s.hp[i] + REGEN);
+      else if (heals(s, i)) s.hp[i] = Math.min(100, Math.round((s.hp[i] + REGEN * trait(s, s.of[i], "heal")) * 100) / 100);
       if (s.hp[i] > 0 || s.own[i] !== "u") continue;
       const f = s.tf[i]; s.own[i] = "f"; s.of[i] = f; s.hp[i] = 100; s.stats.lost++; // their troops stay on it
       say(s, "loss", `${name(s, f)} took ${N[i].name}.`);
       settle(s, i, "hold", "failed", `Objective failed: ${N[i].name} was lost.`);
     }
+    on(s).forEach((f, k) => { if (f.auto?.on && s.hours % f.auto.every === 0) autoMove(s, f, k); });
+  }
+  // a front on auto-pilot puts part of its bank onto the nodes its settings pick
+  function autoMove(s, f, k) {
+    const a = f.auto, budget = Math.floor((spare(s, f.id) * a.commit) / 100);
+    if (budget < 1) return;
+    const orders = new Set(s.orders.filter((o) => o.state === "open").map((o) => o.node));
+    const cands = N.map((_, i) => i).filter((i) => i !== HQ && frontsFor(s, i).includes(f.id) && (s.own[i] === "u" || (a.fronts && s.of[i] !== f.id)));
+    if (!cands.length) return;
+    const luck = (i) => roll(s, i, 11 + k);
+    const score = {
+      weak: (i) => s.hp[i] - (s.tf[i] === f.id ? s.them[i] : 0) + luck(i) * 5,
+      core: (i) => N[i].k * 100 + s.hp[i] + luck(i) * 5,
+      orders: (i) => (orders.has(i) ? 0 : 1000) + s.hp[i] + luck(i) * 5,
+      random: (i) => luck(i)
+    }[a.target];
+    const picks = cands.sort((x, y) => score(x) - score(y)).slice(0, a.waves);
+    const each = Math.floor(budget / picks.length);
+    if (each < 1) return;
+    for (const i of picks) apply(s, ["place", new Date(s.now).toISOString(), { node: N[i].name, front: f.id, n: each }]);
   }
   // run the clock: every whole hour since the last one, while the war is on and not paused
   function runTo(s, t) {
@@ -259,7 +306,7 @@
         s.them[i] -= k;
         if (!s.them[i] && s.own[i] === "u") s.tf[i] = null;
         const parts = k ? [`${k} enemy troops pushed back to ${name(s, f)}'s bank`] : [];
-        const room = s.own[i] === "f" ? s.hp[i] : 100 - s.hp[i], used = Math.min(rest, Math.ceil(room / HIT)), dmg = Math.min(room, used * HIT);
+        const per = hitOn(s, i), room = s.own[i] === "f" ? s.hp[i] : 100 - s.hp[i], used = Math.min(rest, Math.ceil(room / per)), dmg = Math.min(room, used * per);
         if (dmg) { s.hp[i] += s.own[i] === "f" ? -dmg : dmg; parts.push(`${Math.round(dmg * 10) / 10} health ${s.own[i] === "f" ? "off" : "repaired"}`); }
         if (rest > used) { s.troops += rest - used; parts.push(`${rest - used} not needed, back in the pool`); }
         s.stats.sent += n - Math.max(0, rest - used);
@@ -343,6 +390,15 @@
         say(s, "war", `${f.name} left the war.`);
         return;
       }
+      case "later": {
+        const at = Date.parse(d.at), list = Array.isArray(d.moves) ? d.moves : [], id = String(d.id ?? "").slice(0, 40);
+        if (!id) return "A scheduled move needs an id.";
+        if (!(at > s.now) || at - s.now > LATER_MAX_DAYS * 86400000) return `Schedule it between now and ${LATER_MAX_DAYS} days from now.`;
+        if (!list.length || list.length > LATER_MAX_MOVES || !list.every((m) => Array.isArray(m) && LATER_TYPES.includes(m[0]))) return "Nothing that can be scheduled.";
+        s.queue = [...s.queue.filter((q) => q.id !== id), { id, at, moves: list.map(([t2, d2]) => [t2, d2 ?? {}]), label: String(d.label ?? "").slice(0, 80) }].sort((x, y) => x.at - y.at);
+        return;
+      }
+      case "cancel": { const had = s.queue.length; s.queue = s.queue.filter((q) => q.id !== d.id); return had === s.queue.length ? "Nothing scheduled with that id." : undefined; }
       case "say": { const text = String(d.text ?? "").trim().slice(0, 280); if (!text) return "Nothing to say."; say(s, "admin", text); return; }
       default: return "Unknown move.";
     }
@@ -355,15 +411,37 @@
       .sort((a, b) => time(a[0]) - time(b[0]) || a[1] - b[1]).map(([m]) => m);
     const from = list.map((m) => m[0]).lastIndexOf("start");
     if (from < 0) return null;
-    const s = blank(time(list[from]), list[from][2] || {});
-    for (const m of list.slice(from + 1)) {
+    return play(blank(time(list[from]), list[from][2] || {}), list.slice(from + 1), now);
+  }
+  function play(s, list, now) {
+    for (const m of list) {
       if (time(m) > now) break;
-      runTo(s, time(m));
+      advance(s, time(m));
       const why = apply(s, m);
       if (why) reject(s, m, why);
     }
-    runTo(s, now);
+    advance(s, now);
     return s;
+  }
+  // run the clock to t, doing scheduled moves at their own times along the way
+  function advance(s, t) {
+    while (s.queue.length && s.queue[0].at <= t) {
+      const q = s.queue.shift();
+      runTo(s, q.at);
+      for (const [type, d] of q.moves) { const m = [type, new Date(q.at).toISOString(), d], why = apply(s, m); if (why) reject(s, m, why); }
+    }
+    runTo(s, t);
+  }
+  // A saved state at time "at", so a page doesn't replay the whole war: snapshot() makes it, resume() carries on
+  // from it with the moves after it. Same result as replay(), as long as no move older than "at" turns up later.
+  function snapshot(moves, at) { const s = replay(moves, at); return s && { rules: RULES, at: s.now, started: s.started, state: s }; }
+  function resume(snap, moves, now = Date.now()) {
+    const list = moves.filter((m) => Array.isArray(m) && typeof m[0] === "string" && Number.isFinite(time(m))).map((m, k) => [m, k])
+      .sort((a, b) => time(a[0]) - time(b[0]) || a[1] - b[1]).map(([m]) => m);
+    const last = list.map((m) => m[0]).lastIndexOf("start");
+    const ok = snap && snap.rules === RULES && last >= 0 && time(list[last]) === snap.started && now >= snap.at;
+    if (!ok) return replay(moves, now);
+    return play(JSON.parse(JSON.stringify(snap.state)), list.filter((m) => time(m) > snap.at), now);
   }
 
   // what the page needs, small enough to save as JSON
@@ -374,12 +452,12 @@
       level: s.level, hours: s.hours, troops: s.troops, fronts: s.fronts,
       banks: Object.fromEntries(s.fronts.map((f) => [f.id, { total: s.total[f.id], spare: spare(s, f.id) }])),
       // send: players can send troops there now; need: troops to take it (theirs) or clear and fully repair it (ours)
-      nodes: N.map((n, i) => ({ name: n.name, own: s.own[i] === "f" ? s.of[i] : "us", hp: s.hp[i], them: s.them[i], tf: s.tf[i], atk: s.atk[i], af: s.af[i], send: canSend(s, i), need: s.them[i] + Math.ceil((s.own[i] === "f" ? s.hp[i] : 100 - s.hp[i]) / HIT) })),
+      nodes: N.map((n, i) => ({ name: n.name, own: s.own[i] === "f" ? s.of[i] : "us", hp: s.hp[i], them: s.them[i], tf: s.tf[i], atk: s.atk[i], af: s.af[i], send: canSend(s, i), eta: rate(s, i) > 0 ? Math.ceil(s.hp[i] / rate(s, i)) : null, need: s.them[i] + Math.ceil((s.own[i] === "f" ? s.hp[i] : 100 - s.hp[i]) / hitOn(s, i)) })),
       orders: s.orders.map((o) => ({ node: N[o.node].name, kind: o.kind, state: o.state })), openOrders: open.length,
       feed: s.feed.map((f) => ({ ...f, at: new Date(f.at).toISOString() })), rejected: s.rejected.map((r) => ({ ...r, at: new Date(r.at).toISOString() })),
       stats: s.stats
     };
   }
 
-  return { HOUR, LEVEL, FRONT_TROOPS, EARN, DRAIN, HIT, REGEN, BATTLE, attackersFor, shielded, PALETTE, GRAPH, P, angDiff, nodeOf, regionOf, spare, canSend, frontsFor, replay, view, blank, apply, runTo };
+  return { HOUR, LEVEL, FRONT_TROOPS, EARN, DRAIN, HIT, REGEN, BATTLE, TRAITS, AUTO, RULES, attackersFor, shielded, hitOn, snapshot, resume, PALETTE, GRAPH, P, angDiff, nodeOf, regionOf, spare, canSend, frontsFor, replay, view, blank, apply, runTo };
 });
