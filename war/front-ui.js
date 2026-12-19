@@ -24,7 +24,7 @@
 
   // ---- data ----
   let file = null, locks = [], box = null, timer = 0;
-  const ui = { plan: (() => { try { return JSON.parse(store.get(PLAN) || "[]"); } catch { return []; } })(), useKey: false, pw: false, pick: null, amt: 25, edit: false, msg: "", msgOk: false, admin: false, login: null, signing: false, busy: false, level: "Normal", help: false };
+  const ui = { plan: (() => { try { return JSON.parse(store.get(PLAN) || "[]"); } catch { return []; } })(), useKey: false, pw: false, pick: null, amt: 25, edit: false, msg: "", msgOk: false, admin: false, login: null, signing: false, busy: false, level: "Normal", help: false, multi: false, group: [] };
   const pending = () => { try { return JSON.parse(store.get(PENDING) || "[]"); } catch { return []; } };
   const setPending = (list) => store.set(PENDING, list.length ? JSON.stringify(list) : null);
   const same = (a, b) => a[0] === b[0] && JSON.stringify(a[2] ?? {}) === JSON.stringify(b[2] ?? {});
@@ -228,7 +228,7 @@
     const admin = [
       ["You run the enemy", `Each front has ${W.FRONT_TROOPS} troops on Normal (fewer on Easy, more on Hard). Troops not on the map sit banked.`],
       ["Attack", "Tap a player node on your border, or on the outer edge in your front's direction, choose a front and amount, then Move. Pull takes troops back to the bank."],
-      ["Ready, then push", "+ Ready lines up several moves. Push all sends them together, so players see them land at once."],
+      ["Ready, then push", "+ Ready lines up several moves. Select several lets you tap a group of nodes (or grab every node a front can hit) and ready the same amount on each. Push all sends them together, so players see them land at once."],
       ["Orders and the board", "Tap any node, Core Systems included, to add it to the major order. Edit board sets owners, HP and troops by hand. Fronts lets you add, rename, recolour, turn off and aim fronts."]
     ];
     return `<section class="hud pad fw-help" aria-label="Tutorial">
@@ -318,8 +318,8 @@
       ...open.map((o) => mark(o.node, "#fff", "", "ping", `${o.kind === "take" ? "▲ TAKE" : "■ HOLD"}${s.hp[o.node] < 100 ? ` ${Math.ceil(s.hp[o.node])}` : ""}`))
     ].join("");
     const counts = ids.filter((i) => s.them[i] > 0).map((i) => { const t = String(s.them[i]), w = 10 + t.length * 9, y = N[i].y - (i === HQ ? 78 : 30), c = fc(s.tf[i]); return `<g pointer-events="none"><rect x="${f1(N[i].x - w / 2)}" y="${f1(y)}" width="${w}" height="20" fill="#000" stroke="${c}" stroke-width="1.5"/><text x="${f1(N[i].x)}" y="${f1(y + 15)}" class="fw-count" fill="${c}">${t}</text></g>`; }).join("");
-    const sel = ui.pick;
-    const pick = sel == null ? "" : (() => { const x = N[sel].x, y = N[sel].y, a = sel === HQ ? 80 : 24, b = a * 0.45; return `<path d="${[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => `M${f1(x + sx * a)} ${f1(y + sy * (a - b))}V${f1(y + sy * a)}H${f1(x + sx * (a - b))}`).join("")}" fill="none" stroke="#fff" stroke-width="3" pointer-events="none"/>`; })();
+    const bracket = (i) => { const x = N[i].x, y = N[i].y, a = i === HQ ? 80 : 24, b = a * 0.45; return `<path d="${[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => `M${f1(x + sx * a)} ${f1(y + sy * (a - b))}V${f1(y + sy * a)}H${f1(x + sx * (a - b))}`).join("")}" fill="none" stroke="#fff" stroke-width="3" pointer-events="none"/>`; };
+    const pick = groupOn() ? ui.group.map(bracket).join("") : ui.pick == null ? "" : bracket(ui.pick);
     return `<section class="hud fw-map"><svg viewBox="-40 -40 1080 1080" role="img" aria-label="Battle map. Core Systems in the centre, nodes around it. Tap a node to select it.">
       <defs>${LOGO}<filter id="fw-terr" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceGraphic" stdDeviation="12" result="b"/><feColorMatrix in="b" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -10" result="shape"/><feMorphology in="shape" operator="erode" radius="2" result="inner"/><feComposite in="shape" in2="inner" operator="out" result="edge"/><feComponentTransfer in="shape" result="fill"><feFuncA type="linear" slope="0.2"/></feComponentTransfer><feComponentTransfer in="edge" result="line"><feFuncA type="linear" slope="0.9"/></feComponentTransfer><feMerge><feMergeNode in="fill"/><feMergeNode in="line"/></feMerge></filter>
         <pattern id="fw-scan" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.5" height="6" fill="#000" fill-opacity=".35"/></pattern><clipPath id="fw-disc"><circle cx="500" cy="500" r="${RIM}"/></clipPath>
@@ -334,9 +334,34 @@
   }
   const mark = (i, color, dash, cls, label) => `<g class="${cls}" pointer-events="none"><circle cx="${f1(N[i].x)}" cy="${f1(N[i].y)}" r="${i === HQ ? 74 : 22}" fill="none" stroke="${color}" stroke-width="3"${dash ? ` stroke-dasharray="${dash}"` : ""}/><text x="${f1(N[i].x)}" y="${f1(N[i].y - (i === HQ ? 96 : 46))}" class="fw-mark" fill="${color}">${esc(label)}</text></g>`;
 
+  // admin only, while the war runs and Edit board is off: tap nodes to gather a group, then ready them all at once
+  const groupOn = () => ui.admin && ui.multi && !ui.edit;
+  const multiBtn = () => (ui.admin && !ui.edit ? `<button class="btn" data-act="multi" aria-pressed="${ui.multi}"><span>${ui.multi ? "Select several: on" : "Select several"}</span></button>` : "");
+  function groupPanel(s, v) {
+    const { fn, fc } = v, g = ui.group;
+    const reach = (f) => g.filter((i) => canGroupPlace(s, i, f));
+    const live = s.war === "on" && !s.paused;
+    const max = Math.max(1, ...v.FR.map((f) => W.spare(s, f.id)), ...g.map((i) => s.them[i]));
+    const amt = Math.max(1, Math.min(ui.amt, max));
+    const btn = (label, c, act, extra = "") => `<button class="btn" style="--c:${c};border-color:${c};color:${c}" data-act="${act}"${extra}><span>${label}</span></button>`;
+    const pulls = g.filter((i) => s.them[i] > 0);
+    const acts = !live || !g.length ? "" : v.FR.map((f) => { const k = reach(f.id).length; return k ? btn(`+ Ready ${v.FR.length > 1 ? `${esc(f.name)} ` : ""}<span data-amt>${amt}</span> each on ${k}`, v.FR.length > 1 ? f.color : RED, "groupplace", ` data-f="${esc(f.id)}"`) : ""; }).join("")
+      + (pulls.length ? btn(`+ Ready pull <span data-amt>${amt}</span> each off ${pulls.length}`, RED, "grouppull") : "");
+    const quick = live ? v.FR.map((f) => btn(`All ${esc(f.name)} can hit`, fc(f.id), "groupall", ` data-f="${esc(f.id)}"`)).join("") : "";
+    const unreach = g.filter((i) => !v.FR.some((f) => W.frontsFor(s, i).includes(f.id)) && !s.them[i]);
+    return `<section class="hud pad fw-sel" style="--hl:#fff">
+      <div class="row sb"><div><p class="k slash">Selected nodes</p><h3 class="h">${g.length ? `${g.length} node${g.length > 1 ? "s" : ""}` : "Tap nodes to add them"}</h3></div>${multiBtn()}</div>
+      ${g.length ? `<p class="fw-hint">${g.map((i) => esc(N[i].name)).join(", ")}${unreach.length ? `. No front can reach ${unreach.map((i) => esc(N[i].name)).join(", ")}, so ${unreach.length > 1 ? "they are" : "it is"} skipped.` : "."}</p>` : `<p class="fw-hint">Tap a node again to drop it. Readied moves go in the list above; push them all at once.</p>`}
+      ${g.length && live ? `<div class="row fw-amt" style="--c:${RED}"><span class="k">Troops each</span><input type="range" min="1" max="${max}" step="1" value="${amt}" data-act="amt" aria-label="Troops for each node"><input class="num" type="number" min="1" max="${max}" value="${amt}" data-act="amt" aria-label="Troops for each node">${[10, 25, 50].filter((n) => n < max).map((n) => `<button class="btn" data-act="setamt" data-n="${n}">${n}</button>`).join("")}</div>` : ""}
+      <div class="row">${acts}</div>
+      <div class="row">${quick}${g.length ? btn("Clear selection", "#fff", "groupclear") : ""}</div>
+    </section>`;
+  }
+
   function selPanel(s, v, A) {
+    if (groupOn()) return groupPanel(s, v);
     const sel = ui.pick, has = sel != null;
-    if (!has) return `<section class="hud pad"><p class="k slash">Selected node</p><h3 class="h">Tap a node on the map</h3>${A ? "" : msgLine()}</section>`;
+    if (!has) return `<section class="hud pad"><div class="row sb"><div><p class="k slash">Selected node</p><h3 class="h">Tap a node on the map</h3></div>${A ? multiBtn() : ""}</div>${A ? "" : msgLine()}</section>`;
     const { fn, fc, colOf, need, toFall, touching, border, heals, orderAt } = v;
     const own = s.own[sel], fronts = W.frontsFor(s, sel), color = own === "f" ? colOf(sel) : OURS;
     const status = toFall(sel) != null ? `Falls in ${toFall(sel)}h` : heals(sel) && s.hp[sel] < 100 ? `Healing ${W.REGEN}/h` : touching(sel) || border(sel) ? "On the front" : "Quiet";
@@ -366,7 +391,7 @@
     if (A && s.war === "on") acts += btn(orderAt(sel) ? "Take off major order" : own === "f" ? "Add to major order: take" : "Add to major order: hold", "#fff", "order");
     const picker = A && max ? `<div class="row fw-amt" style="--c:${A ? RED : OURS}"><span class="k">Troops</span><input type="range" min="1" max="${max}" step="1" value="${amt}" data-act="amt" aria-label="How many troops"><input class="num" type="number" min="1" max="${max}" value="${amt}" data-act="amt" aria-label="How many troops"><span class="k">${A ? `of ${max}` : `pool ${s.troops}`}</span>${[10, 50, 100].filter((n) => n < max).map((n) => `<button class="btn" data-act="setamt" data-n="${n}">${n}</button>`).join("")}${!A ? `<button class="btn" data-act="setamt" data-n="${need(sel)}">Enough</button>` : `<button class="btn" data-act="setamt" data-n="${max}">All</button>`}</div>` : "";
     return `<section class="hud pad fw-sel" style="--hl:${color}">
-      <div class="row sb"><div><p class="k slash">Selected node</p><h3 class="h">${esc(N[sel].name)}</h3></div><span class="tag" style="color:${color}">${own === "f" ? esc(fn(s.of[sel])) : A ? "Players" : "Ours"}</span></div>
+      <div class="row sb"><div><p class="k slash">Selected node</p><h3 class="h">${esc(N[sel].name)}</h3></div><div class="row"><span class="tag" style="color:${color}">${own === "f" ? esc(fn(s.of[sel])) : A ? "Players" : "Ours"}</span>${A ? multiBtn() : ""}</div></div>
       <div class="stats"><div class="stat"><p class="k">Health</p><p class="v">${Math.ceil(s.hp[sel])}</p><div class="seg thin" style="--c:${hpC}"><i style="width:${s.hp[sel]}%"></i></div></div>
         <div class="stat"><p class="k">Enemy troops</p><p class="v" style="color:${s.them[sel] ? fc(s.tf[sel]) : "#5d6b65"}">${s.them[sel]}</p></div>
         <div class="stat"><p class="k">Status</p><p class="v sm">${status}</p></div>
@@ -396,10 +421,32 @@
   }
 
   // ---- input ----
+  function pickNode(i) {
+    ui.msg = "";
+    if (!groupOn()) { ui.pick = i; return; }
+    ui.group = ui.group.includes(i) ? ui.group.filter((x) => x !== i) : [...ui.group, i];
+  }
+  // one front per node: a node another front has readied (or already sits on) is skipped
+  const canGroupPlace = (s, i, f) => W.frontsFor(s, i).includes(f) && !ui.plan.some((p) => p.type === "place" && p.node === N[i].name && p.front !== f);
+  // ready the same thing on many nodes; each one adds to what's readied there, within what the bank or node has
+  function readyMany(type, f, each, nodes, s) {
+    let plan = [...ui.plan], done = 0, short = 0;
+    for (const i of nodes) {
+      const node = N[i].name, cur = plan.find((p) => p.type === type && p.node === node && p.front === f), here = cur?.n ?? 0;
+      const room = type === "place" ? W.spare(s, f) - plan.filter((p) => p.type === "place" && p.front === f).reduce((x, p) => x + p.n, 0) : s.them[i] - here;
+      const n = Math.min(each, room);
+      if (n < 1) { short++; continue; }
+      if (n < each) short++;
+      plan = cur ? plan.map((p) => (p === cur ? { ...p, n: here + n } : p)) : [...plan, type === "place" ? { type, node, front: f, n } : { type, node, n }];
+      done++;
+    }
+    setPlan(plan);
+    say(done ? `Readied on ${done} node${done > 1 ? "s" : ""}.${short ? ` ${short} got less or none: ${type === "place" ? "the bank ran out" : "not that many troops there"}.` : ""} Push them when you're set.` : type === "place" ? "Nothing left in the bank to ready." : "Nothing left to pull there.", done > 0);
+  }
   function onClick(e) {
     const t = e.target.closest("[data-act],[data-node]");
     if (!t || !box.contains(t)) return;
-    if (t.dataset.node != null && !t.dataset.act) { ui.pick = Number(t.dataset.node); ui.msg = ""; return render(); }
+    if (t.dataset.node != null && !t.dataset.act) { pickNode(Number(t.dataset.node)); return render(); }
     if (t.matches("input,details")) return;
     const a = t.dataset.act, f = t.dataset.f, n = Number(t.dataset.n), node = ui.pick != null ? N[ui.pick].name : null;
     const amt = () => Number(box.querySelector('.fw-amt input[type=number]')?.value) || ui.amt;
@@ -430,6 +477,11 @@
       case "unlock": { const l = locks.find((x) => x.id === t.dataset.id); if (!l || !confirm(`Remove ${l.name}'s password?`)) return; return post(["unlock", { id: l.id }], `${l.name}'s password removed. It stops working in a few minutes.`); }
       case "savekey": { const k = box.querySelector("#fw-key").value.trim(); if (!k) return; store.set(KEY, k); ui.msg = "Checking…"; render(); return checkKey().then(() => { if (ui.admin) { ui.signing = false; ui.msg = ""; } else store.set(KEY, null); render(); }); }
       case "signout": store.set(KEY, null); store.set(WHO, null); ui.adminName = null; ui.admin = false; ui.login = null; ui.edit = false; ui.msg = ""; return render();
+      case "multi": ui.multi = !ui.multi; if (ui.multi) { ui.group = ui.pick != null ? [ui.pick] : []; ui.pick = null; } else { ui.pick = ui.group.at(-1) ?? null; ui.group = []; } ui.msg = ""; return render();
+      case "groupclear": ui.group = []; ui.msg = ""; return render();
+      case "groupall": ui.group = N.map((_, i) => i).filter((i) => s.own[i] === "u" && W.frontsFor(s, i).includes(f)); ui.msg = ""; return render();
+      case "groupplace": return readyMany("place", f, amt(), ui.group.filter((i) => canGroupPlace(s, i, f)), s);
+      case "grouppull": return readyMany("pull", undefined, amt(), ui.group.filter((i) => s.them[i] > 0), s);
       case "help": ui.help = !ui.help; render(); if (!ui.help) box.querySelector(".fw-help-btn")?.focus(); return;
       case "level": ui.level = t.dataset.v; return render();
       case "start": return move("start", { level: ui.level, fronts: s?.fronts ?? undefined }, s ? "Start a new war? The board is cleared for everyone." : null);
@@ -491,7 +543,7 @@
   }
   function onKey(e) {
     const g = e.target.closest?.("[data-node]");
-    if (g && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); ui.pick = Number(g.dataset.node); render(); box.querySelector(`[data-node="${ui.pick}"]`)?.focus({ preventScroll: true }); }
+    if (g && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pickNode(Number(g.dataset.node)); render(); box.querySelector(`[data-node="${ui.pick}"]`)?.focus({ preventScroll: true }); }
   }
   function onToggle(e) { if (e.target.matches?.('details[data-act="fronts"]')) ui.fronts = e.target.open; if (e.target.matches?.('details[data-act="pwbox"]')) ui.pw = e.target.open; }
 
