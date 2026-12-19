@@ -272,7 +272,7 @@
     const clock = () => { const c = el.querySelector(".fw-sleep-clock"); if (c) c.textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); };
     doze = { el, node, lock: null, tick: setInterval(clock, 10000) };
     const x = N[node].x, y = N[node].y, R = node === HQ ? 170 : 110, half = node === HQ ? 290 : 220;
-    el.innerHTML = `<svg viewBox="${f1(x - half)} ${f1(y - half)} ${half * 2} ${half * 2}" aria-hidden="true"><g class="fw-sleep-map"></g>${still() ? "" : dozeLoop(x, y, R)}</svg>
+    el.innerHTML = `<svg viewBox="${f1(x - half)} ${f1(y - half)} ${half * 2} ${half * 2}" aria-hidden="true"><g class="fw-sleep-map"></g></svg>${still() ? "" : dozeLoop(R, half)}
       <p class="fw-sleep-hint">Tap to wake</p><div class="fw-sleep-info"></div><p class="fw-sleep-clock"></p>`;
     const wake = (e) => { e.preventDefault(); dozeStop(); };
     el.addEventListener("click", wake);
@@ -296,27 +296,26 @@
     render();
     box?.querySelector(`[data-node="${node}"]`)?.focus({ preventScroll: true });
   }
-  // the loop: SMIL, so it runs inside the SVG with no script, and phases are set from the clock so nothing jumps
-  function dozeLoop(x, y, R) {
-    const c = "var(--doze, #4ef08a)", t = (dur) => `begin="-${f1((Date.now() / 1000) % dur)}s" dur="${dur}s" repeatCount="indefinite"`;
-    const spin = (dur, back = false) => `<animateTransform attributeName="transform" type="rotate" from="${back ? 360 : 0}" to="${back ? 0 : 360}" ${t(dur)}/>`;
-    const a = (deg) => [f1(R * Math.cos((deg * Math.PI) / 180)), f1(R * Math.sin((deg * Math.PI) / 180))];
-    const ticks = Array.from({ length: 24 }, (_, k) => { const [x1, y1] = a(k * 15).map((v) => v * 1.02), [x2, y2] = a(k * 15).map((v) => v * (k % 6 ? 1.07 : 1.13)); return `<line x1="${f1(x1)}" y1="${f1(y1)}" x2="${f1(x2)}" y2="${f1(y2)}"/>`; }).join("");
-    const pulse = (k) => `<circle r="16" fill="none" stroke="${c}" stroke-width="2"><animate attributeName="r" values="16;${R * 1.25}" begin="-${f1(((Date.now() / 1000) + k * 2.2) % 4.4)}s" dur="4.4s" repeatCount="indefinite"/><animate attributeName="stroke-opacity" values=".8;0" begin="-${f1(((Date.now() / 1000) + k * 2.2) % 4.4)}s" dur="4.4s" repeatCount="indefinite"/></circle>`;
-    return `<g class="fw-sleep-loop" transform="translate(${f1(x)} ${f1(y)})" style="color:${c}" pointer-events="none">
-      <defs><radialGradient id="fw-sleep-glow"><stop offset="0" stop-color="${c}" stop-opacity=".22"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient></defs>
-      <circle r="${R * 1.3}" fill="url(#fw-sleep-glow)"/>
-      <g fill="none" stroke="${c}">
-        <g stroke-opacity=".7" stroke-width="1.5">${spin(48, true)}${ticks}</g>
-        <circle r="${R}" stroke-opacity=".5" stroke-width="1.5"/>
-        <g>${spin(26)}<circle r="${f1(R * 0.72)}" stroke-width="2.5" stroke-dasharray="26 14 4 14" stroke-opacity=".8"/></g>
-        <g>${spin(17, true)}<circle r="${f1(R * 0.46)}" stroke-width="1.5" stroke-dasharray="3 7" stroke-opacity=".9"/></g>
-        <path d="M${-R * 1.2} 0H${-R * 0.3}M${R * 0.3} 0H${R * 1.2}M0 ${-R * 1.2}V${-R * 0.3}M0 ${R * 0.3}V${R * 1.2}" stroke-opacity=".25" stroke-width="1"/>
-      </g>
-      <g>${spin(11)}<circle cx="${f1(R * 0.86)}" r="5" fill="${c}"/><circle cx="${f1(-R * 0.86)}" r="3" fill="${c}" fill-opacity=".7"/></g>
-      <g>${spin(19, true)}<circle cy="${f1(R * 0.59)}" r="3.5" fill="#fff" fill-opacity=".8"/></g>
+  // The loop sits over the map, not in it: each moving part is its own small SVG that the browser spins or
+  // scales on the GPU (CSS transforms), so they cost the map nothing while it keeps its own live animations.
+  // Phases come from the clock, so waking and sleeping again doesn't make it jump.
+  function dozeLoop(R, half) {
+    const size = f1((R * 2.6 * 100) / (half * 2)), vb = `${f1(-R * 1.3)} ${f1(-R * 1.3)} ${f1(R * 2.6)} ${f1(R * 2.6)}`;
+    const ph = (dur) => `animation-duration:${dur}s;animation-delay:-${f1((Date.now() / 1000) % dur)}s`;
+    const layer = (cls, dur, body) => `<svg class="${cls}" viewBox="${vb}" style="${dur ? ph(dur) : ""}">${body}</svg>`;
+    const pt = (deg, r) => [r * Math.cos((deg * Math.PI) / 180), r * Math.sin((deg * Math.PI) / 180)];
+    const ticks = Array.from({ length: 24 }, (_, k) => { const [x1, y1] = pt(k * 15, R * 1.02), [x2, y2] = pt(k * 15, R * (k % 6 ? 1.07 : 1.13)); return `<line x1="${f1(x1)}" y1="${f1(y1)}" x2="${f1(x2)}" y2="${f1(y2)}"/>`; }).join("");
+    const pulse = (k) => `<svg class="fw-sl-pulse" viewBox="${vb}" style="animation-delay:-${f1(((Date.now() / 1000) + k * 2.2) % 4.4)}s"><circle r="${f1(R * 1.25)}" fill="none" stroke="currentColor" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>`;
+    return `<div class="fw-sleep-loop" style="width:${size}vmin;height:${size}vmin" aria-hidden="true">
+      <div class="fw-sl-glow"></div>
+      ${layer("", 0, `<g fill="none" stroke="currentColor"><circle r="${R}" stroke-opacity=".5" stroke-width="1.5"/><path d="M${-R * 1.2} 0H${-R * 0.3}M${R * 0.3} 0H${R * 1.2}M0 ${-R * 1.2}V${-R * 0.3}M0 ${R * 0.3}V${R * 1.2}" stroke-opacity=".25"/></g>`)}
+      ${layer("fw-sl-ccw", 48, `<g stroke="currentColor" stroke-opacity=".7" stroke-width="1.5">${ticks}</g>`)}
+      ${layer("fw-sl-cw", 26, `<circle r="${f1(R * 0.72)}" fill="none" stroke="currentColor" stroke-width="2.5" stroke-dasharray="26 14 4 14" stroke-opacity=".85"/>`)}
+      ${layer("fw-sl-ccw", 17, `<circle r="${f1(R * 0.46)}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 7"/>`)}
+      ${layer("fw-sl-cw", 11, `<circle cx="${f1(R * 0.86)}" r="5" fill="currentColor"/><circle cx="${f1(-R * 0.86)}" r="3" fill="currentColor" fill-opacity=".7"/>`)}
+      ${layer("fw-sl-ccw", 19, `<circle cy="${f1(R * 0.59)}" r="3.5" fill="#fff" fill-opacity=".85"/>`)}
       ${pulse(0)}${pulse(1)}
-    </g>`;
+    </div>`;
   }
   // the map under the loop, the node's numbers and the clock, redrawn with the page
   function dozeUpdate(s, v) {
