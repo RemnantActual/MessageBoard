@@ -4,8 +4,9 @@
 // with the admin's own GitHub key (kept only in this browser); scripts/tick.js then saves them for everyone.
 // Until a move shows up in the saved file, this browser shows it as pending.
 // Players send troops in Discord through CCN's /war and its buttons. /war also hands Cognizants a link to
-// this page signed in (#war/signin/...): then they send and buy right here, through CCN's war web endpoint,
-// which runs the same checks as the buttons. The pass is CCN's; this page only keeps it in this browser.
+// this page signed in (#war/signin/...): then they send and buy right here. Each request goes to CCN as a
+// message through a Discord webhook (its mailbox), and CCN edits the message to answer, running the same
+// checks as the buttons. The pass and the webhook come from CCN; this page only keeps them in this browser.
 // Admin passwords: an admin signed in with the key can lock that key with a password ("lock" lines on the
 // War moves issue, saved to data/front-locks.json). Typing the password unlocks the key in the browser.
 // Anyone with a password can do whatever the key can, and a removed password still opens old copies:
@@ -174,44 +175,60 @@
   function say(text, ok = false) { ui.msg = text; ui.msgOk = ok; render(); }
 
   // ---- players signed in from Discord ----
-  // { api, pass, name, exp }: api is CCN's endpoint, pass is what CCN signed. Only CCN can check the pass;
-  // the page reads its name and end time to show them, and a bad one is just refused by CCN.
+  // { hook, pass, name, exp }: hook is CCN's mailbox webhook ("id/token"), pass is what CCN signed. Only CCN
+  // can check the pass; the page reads its name and end time to show them, and a bad one is refused by CCN.
   const ME = "fw-me";
   const urlText = (x) => new TextDecoder().decode(Uint8Array.from(atob(String(x).replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)));
   const me = () => { try { const m = JSON.parse(store.get(ME) || "null"); return m && m.exp > Date.now() ? m : null; } catch { return null; } };
   function signIn(code) {
     try {
-      const { api, pass } = JSON.parse(urlText(code));
+      const { hook, pass } = JSON.parse(urlText(code));
       const body = JSON.parse(urlText(String(pass).split(".")[0]));
-      if (!/^https:\/\/[^/\s?#]+$/.test(api) || !(body.e > Date.now())) return false;
-      store.set(ME, JSON.stringify({ api, pass, name: String(body.n ?? "").slice(0, 32), exp: body.e }));
+      if (!/^\d{15,25}\/[\w-]{20,}$/.test(hook) || !(body.e > Date.now())) return false;
+      store.set(ME, JSON.stringify({ hook, pass, name: String(body.n ?? "").slice(0, 32), exp: body.e }));
       ui.player = null; ui.playerErr = "";
       return true;
     } catch { return false; }
   }
-  async function ccn(path, body) {
+  const signedOut = () => { store.set(ME, null); ui.player = null; };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // Posts { v: 1, op, pass, ... } to CCN's mailbox webhook, then reads the message back until CCN has answered in it.
+  async function ccn(op, extra = {}) {
     const m = me();
     if (!m) throw new Error("Your sign-in has run out. In the Discord, type /war and press Open the map signed in.");
+    const base = `https://discord.com/api/webhooks/${m.hook}`;
     let res;
     try {
-      res = await fetch(m.api + path, { method: body ? "POST" : "GET", cache: "no-store", headers: { Authorization: `Bearer ${m.pass}`, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(15000) });
-    } catch { throw new Error("Can't reach CCN right now, so the bot may be offline. Send from /war in the Discord instead."); }
-    const data = await res.json().catch(() => ({}));
-    if (res.status === 401) { store.set(ME, null); ui.player = null; }
-    if (!res.ok) throw new Error(data.error || `CCN answered ${res.status}.`);
-    return data;
+      res = await fetch(`${base}?wait=true`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: JSON.stringify({ v: 1, op, pass: m.pass, ...extra }), allowed_mentions: { parse: [] } }), signal: AbortSignal.timeout(15000) });
+    } catch { throw new Error("Can't reach Discord right now. Try again, or send from /war in the Discord."); }
+    if (res.status === 401 || res.status === 404) { signedOut(); throw new Error("This sign-in no longer works. In the Discord, type /war and press Open the map signed in."); }
+    if (!res.ok) throw new Error(res.status === 429 ? "Too many tries. Wait a moment." : `Discord answered ${res.status}.`);
+    const { id } = await res.json();
+    for (let k = 0; k < 20; k++) {
+      await sleep(k < 5 ? 600 : 1200);
+      const r = await fetch(`${base}/messages/${id}`, { cache: "no-store" }).catch(() => null);
+      if (r?.status === 404) break;
+      if (!r?.ok) continue;
+      let a = null;
+      try { a = JSON.parse((await r.json()).content); } catch { continue; }
+      if (a?.re !== 1) continue;
+      if (a.status === 401) signedOut();
+      if (a.error) throw new Error(a.error);
+      return a;
+    }
+    throw new Error("CCN didn't answer, so the bot may be offline. Send from /war in the Discord instead.");
   }
   let meAt = 0;
   async function refreshMe(force = false) {
     if (!me()) { ui.player = null; return; }
-    if (!force && Date.now() - meAt < 60000) return;
+    if (!force && Date.now() - meAt < 120000) return;
     meAt = Date.now();
-    try { ui.player = await ccn("/me"); ui.playerErr = ""; } catch (e) { ui.player = null; ui.playerErr = e.message; }
+    try { ui.player = await ccn("me"); ui.playerErr = ""; } catch (e) { ui.player = null; ui.playerErr = e.message; }
   }
-  async function playerAct(path, body) {
+  async function playerAct(op, body) {
     if (ui.busy) return;
     ui.busy = true; say("Sending…", true);
-    try { const r = await ccn(path, body); ui.busy = false; say(r.text, r.ok); } catch (e) { ui.busy = false; say(e.message); }
+    try { const r = await ccn(op, body); ui.busy = false; say(r.text, r.ok); } catch (e) { ui.busy = false; say(e.message); }
     await refreshMe(true); render();
     setTimeout(() => load().then(render), 75000); // CCN posts within a minute; look for it after that
   }
@@ -737,8 +754,8 @@
       case "unfront": { const fr = s.fronts.find((x) => x.id === f); return move("unfront", { id: f }, `Remove ${fr.name} for good?`); }
       case "color": return move("front", { id: f, color: t.dataset.v });
       case "setamt": ui.amt = n; return render();
-      case "psend": return node && playerAct("/send", { node, n: amt() });
-      case "pbuy": { const k = t.dataset.k; return playerAct("/buy", { token: k, amount: Math.max(1, Math.round(Number(box.querySelector(`#fw-buy-${k}`)?.value) || 1)) }); }
+      case "psend": return node && playerAct("send", { node, n: amt() });
+      case "pbuy": { const k = t.dataset.k; return playerAct("buy", { token: k, amount: Math.max(1, Math.round(Number(box.querySelector(`#fw-buy-${k}`)?.value) || 1)) }); }
       case "psignout": store.set(ME, null); ui.player = null; ui.playerErr = ""; return say("Signed out. Open the map from /war in the Discord to sign in again.", true);
       case "own": return move("own", { node, front: f || null });
       case "hp": return move("hp", { node, hp: Math.min(100, Math.max(1, s.hp[ui.pick] + n)) });
@@ -817,7 +834,7 @@
     timer = setInterval(async () => {
       if (!/^#war(\/.*)?$/.test(location.hash) || document.hidden) return;
       if (++n % 2 === 0 || pending().length) await load();
-      await refreshMe(); // at most once a minute, for the free pool and the cooldown
+      await refreshMe(); // at most every 2 minutes, for the free pool and the cooldown
       if (!box.contains(document.activeElement) || document.activeElement === document.body) render();
     }, 30000);
   }
