@@ -53,7 +53,7 @@ console.log('ALL OK (send)');
   assert.equal(s.atk[b],10); assert.equal(W.spare(s,"a"),Math.round(700*1)-10);
   s=go([["troops",at(0),{node:B,n:40}],["place",at(0),{node:B,front:"a",n:10}]],30);
   assert.equal(s.atk[b],0); assert.equal(s.own[b],"f"); assert.equal(s.of[b],"b");
-  const fail=s.feed.find((f)=>f.kind==="clash"&&/failed/.test(f.text)); assert.ok(fail); assert.match(fail.text,/lost \d+ troops there and it.s down to \d+ HP from 100/); console.log('fail:',fail.text);
+  const fail=s.feed.find((f)=>f.kind==="clash"&&/failed/.test(f.text)); assert.ok(fail); assert.match(fail.text,/lost \d+ troops? there and it.s down to \d+ HP from 100/); console.log('fail:',fail.text);
   // strong attack into an empty node: takes it
   s=go([["place",at(0),{node:B,front:"a",n:120}]],30);
   const win=s.feed.find((f)=>/took/.test(f.text)); assert.ok(win); assert.equal(s.of[b],"a"); assert.equal(s.tf[b],"a"); assert.equal(s.atk[b],0); console.log('win:',win.text);
