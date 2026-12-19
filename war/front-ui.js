@@ -29,7 +29,13 @@
   let file = null, snap = null, locks = [], box = null, timer = 0, playing = 0;
   // moves posted since the Action last saved front-moves.json, read straight from the War moves issue
   let fresh = [], freshAt = 0, freshWait = 0, freshFor = null;
+  // ui.admin reads as "acting as admin": an admin who also signed in from /war can switch to playing (ui.play),
+  // which hides everything admin and shows the map as players see it, with the player's send and buy.
+  const PLAY = "fw-play";
   const ui = { plan: (() => { try { return JSON.parse(store.get(PLAN) || "[]"); } catch { return []; } })(), useKey: false, pw: false, pick: null, amt: 25, edit: false, msg: "", msgOk: false, admin: false, login: null, signing: false, busy: false, level: "Normal", help: false, multi: false, group: [], rewind: null, front: null, more: {}, fine: {}, player: null, playerErr: "", buy: {} };
+  Object.defineProperty(ui, "admin", { get() { return this.isAdmin && !(this.play && me()); }, set(v) { this.isAdmin = v; } });
+  ui.isAdmin = false;
+  ui.play = store.get(PLAY) === "1";
   const pending = () => { try { return JSON.parse(store.get(PENDING) || "[]"); } catch { return []; } };
   const setPending = (list) => store.set(PENDING, list.length ? JSON.stringify(list) : null);
   const same = (a, b) => a[0] === b[0] && JSON.stringify(a[2] ?? {}) === JSON.stringify(b[2] ?? {});
@@ -712,7 +718,8 @@
   }
 
   function adminFooter() {
-    if (ui.admin) return `<p class="k fw-foot">Signed in as admin (${esc(ui.adminName || ui.login)}). <button class="link" data-act="signout">Sign out</button></p>`;
+    if (ui.isAdmin && ui.play && me()) return `<p class="k fw-foot">Playing as a player. <button class="link" data-act="play">Back to admin</button></p>`;
+    if (ui.admin) return `<p class="k fw-foot">Signed in as admin (${esc(ui.adminName || ui.login)}).${me() ? ` <button class="link" data-act="play">Play as a player</button>` : ""} <button class="link" data-act="signout">Sign out</button></p>`;
     if (!ui.signing) return `<p class="k fw-foot"><button class="link" data-act="signin">Admin</button></p>${!key() && ui.msg && !ui.pick ? msgLine() : ""}`;
     if (!ui.useKey) return `<section class="hud pad fw-sign"><p class="k slash">Admin sign-in</p>
       <div class="row"><input class="txt" id="fw-pw" type="password" autocomplete="current-password" placeholder="Admin password" aria-label="Admin password"><button class="btn solid" data-act="pwsign">Sign in</button><button class="btn" data-act="cancelsign">Cancel</button></div>
@@ -806,6 +813,7 @@
       }
       case "unlock": { const l = locks.find((x) => x.id === t.dataset.id); if (!l || !confirm(`Remove ${l.name}'s password?`)) return; return post(["unlock", { id: l.id }], `${l.name}'s password removed. It stops working in a few minutes.`); }
       case "savekey": { const k = box.querySelector("#fw-key").value.trim(); if (!k) return; store.set(KEY, k); ui.msg = "Checking…"; render(); return checkKey().then(() => { if (ui.admin) { ui.signing = false; ui.msg = ""; } else store.set(KEY, null); render(); }); }
+      case "play": ui.play = !ui.play; store.set(PLAY, ui.play ? "1" : null); ui.edit = false; ui.multi = false; ui.group = []; ui.msg = ""; return render();
       case "signout": store.set(KEY, null); store.set(WHO, null); ui.adminName = null; ui.admin = false; ui.login = null; ui.edit = false; ui.msg = ""; return render();
       case "multi": ui.multi = !ui.multi; if (ui.multi) { ui.group = ui.pick != null ? [ui.pick] : []; ui.pick = null; } else { ui.pick = ui.group.at(-1) ?? null; ui.group = []; } ui.msg = ""; return render();
       case "groupclear": ui.group = []; ui.msg = ""; return render();
