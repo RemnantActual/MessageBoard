@@ -27,9 +27,19 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Save if anything changed
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # data/ is rebuilt from scratch each run, so if another run pushed first,
+        # start over from its commit and rebuild instead of merging.
         run: |
-          git add data
-          if git diff --cached --quiet; then exit 0; fi
-          git -c user.name="Outer Heaven" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Tick"
-          git pull --rebase
-          git push
+          for try in 1 2 3 4 5; do
+            git add data
+            if git diff --cached --quiet; then exit 0; fi
+            git -c user.name="Outer Heaven" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Tick"
+            if git push; then exit 0; fi
+            sleep $((try * 3))
+            git fetch -q origin "$GITHUB_REF_NAME"
+            git reset -q --hard FETCH_HEAD
+            node scripts/tick.js
+          done
+          exit 1
