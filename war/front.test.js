@@ -117,3 +117,49 @@ console.log('ALL OK (traits, later, auto, snapshot)');
   assert.ok(v.nodes.filter((n,i)=>i!==g && !n.them).every(n=>n.eta===null));
   console.log("ALL OK (eta)", x.name, x.eta+"h");
 }
+// friendly fronts: an ally with its own ground that players can reinforce, and that can change sides
+{
+  const g=W.GRAPH, x=g.nodes.findIndex((n)=>n.k===3), y=g.adj[x].find((j)=>j!==g.hq), X=g.nodes[x].name, Y=g.nodes[y].name;
+  const z=g.adj[y].find((j)=>j!==x && j!==g.hq && !g.adj[x].includes(j)), Z=g.nodes[z].name; // a player node next to the ally only
+  const fronts=[{id:"a",name:"Iron Tide"},{id:"b",name:"Blue Pact",friend:true,dir:180}];
+  const base=[["start",at(0),{fronts}],["own",at(0),{node:X,front:"a"}],["own",at(0),{node:Y,front:"b"}],
+    ...g.adj[x].filter((j)=>j!==y && j!==g.hq).map((j)=>["own",at(0),{node:g.nodes[j].name,front:"a"}]),["earn",at(0),{kind:"chat",count:100}]];
+  let s=W.replay(base,T0+H/2);
+  assert.equal(W.friend(s,"b"),true); assert.equal(W.allied(s,y),true);
+  assert.equal(W.canSend(s,x),true,"an enemy node next to an ally's can be attacked");
+  assert.equal(W.canSend(s,y),false,"an ally's node at full health with no attack: nothing to do");
+  // allies never move onto players' nodes, and players can't attack them
+  s=W.replay([...base,["place",at(1),{node:Z,front:"b",n:5}],["send",at(1),{node:Y,n:5}]],T0+2*H);
+  assert.deepEqual(s.rejected.map((r)=>r.move),["send","place"]); assert.equal(s.them[z],0);
+  // an enemy attacks the ally; players knock attackers back and repair it
+  s=W.replay([...base,["troops",at(1),{node:Y,n:30}],["place",at(1),{node:Y,front:"a",n:60}]],T0+3*H);
+  assert.ok(s.atk[y]>0 && s.hp[y]<100); assert.equal(W.canSend(s,y),true);
+  const atk=s.atk[y], hp=s.hp[y], pool=s.troops;
+  s=W.replay([...base,["troops",at(1),{node:Y,n:30}],["place",at(1),{node:Y,front:"a",n:60}],["send",at(3),{node:Y,n:atk+4}]],T0+3*H);
+  assert.equal(s.atk[y],0); assert.equal(s.af[y],null,"the attack is broken");
+  assert.equal(s.hp[y],Math.min(100,hp+4*W.HIT)); assert.equal(s.own[y],"f"); assert.equal(s.of[y],"b","still the ally's");
+  assert.equal(s.troops,pool-atk-4); assert.match(s.feed[0].text,/^Players sent \d+ troops to help Blue Pact hold /);
+  // the ally takes an enemy node in a major order to take: done
+  s=W.replay([...base,["order",at(1),{node:X}],["place",at(1),{node:X,front:"b",n:300}]],T0+40*H);
+  assert.equal(s.of[x],"b"); assert.equal(s.orders[0].state,"done");
+  // the ally's own node in a major order is one to hold; it falls: failed
+  s=W.replay([...base,["order",at(1),{node:Y}],["place",at(1),{node:Y,front:"a",n:400}]],T0+40*H);
+  assert.equal(s.orders[0].kind,"hold"); assert.equal(s.of[y],"a"); assert.equal(s.orders[0].state,"failed");
+  // allies don't attack each other
+  s=W.replay([...base,["front",at(1),{id:"a",friend:true}],["place",at(2),{node:Y,front:"a",n:5}]],T0+3*H);
+  assert.equal(s.rejected[0].move,"place"); assert.equal(s.atk[y],0);
+  // switching sides: turning on the players drops the hold order and it can attack them; turning back pulls it off their nodes
+  s=W.replay([...base,["order",at(1),{node:Y}],["front",at(2),{id:"b",friend:false}],["place",at(3),{node:Z,front:"b",n:20}]],T0+4*H);
+  assert.equal(s.orders.length,0); assert.equal(s.tf[z],"b"); assert.equal(W.canSend(s,x),false,"no longer our lines");
+  assert.ok(s.feed.some((f)=>f.text==="Blue Pact turned on the players."));
+  s=W.replay([...base,["front",at(2),{id:"b",friend:false}],["place",at(3),{node:Z,front:"b",n:20}],["front",at(4),{id:"b",friend:true}]],T0+8*H);
+  assert.equal(s.them[z],0); assert.equal(s.hp[z],100-20*W.DRAIN,"draining stopped when it turned"); assert.equal(W.spare(s,"b"),s.total.b-W.view(s).nodes.filter((n)=>n.tf==="b").reduce((a,n)=>a+n.them,0));
+  assert.equal(s.feed.find((f)=>/side now/.test(f.text)).text,"Blue Pact is fighting on the players' side now.");
+  // on auto-pilot an ally only goes after enemy fronts
+  s=W.replay([...base,["front",at(1),{id:"b",auto:{on:true,every:1,commit:50,waves:3,target:"weak"}}]],T0+6*H);
+  assert.equal(s.tf.filter((f,i)=>f==="b" && s.own[i]==="u").length,0); assert.ok(s.af[x]==="b" || s.of[x]==="b","it attacked the enemy");
+  // the view: an ally's node needs its attackers knocked back plus the repairs
+  s=W.replay([...base,["troops",at(1),{node:Y,n:30}],["place",at(1),{node:Y,front:"a",n:60}]],T0+3*H);
+  const vy=W.view(s).nodes[y]; assert.equal(vy.need,s.atk[y]+Math.ceil((100-s.hp[y])/W.HIT)); assert.equal(vy.send,true);
+  console.log("ALL OK (friendly)", X, Y, Z);
+}
