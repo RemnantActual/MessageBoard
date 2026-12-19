@@ -272,7 +272,7 @@
     const clock = () => { const c = el.querySelector(".fw-sleep-clock"); if (c) c.textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); };
     doze = { el, node, lock: null, tick: setInterval(clock, 10000) };
     const x = N[node].x, y = N[node].y, R = node === HQ ? 170 : 110, half = node === HQ ? 290 : 220;
-    el.innerHTML = `<svg viewBox="${f1(x - half)} ${f1(y - half)} ${half * 2} ${half * 2}" aria-hidden="true"><g class="fw-sleep-map"></g></svg>${still() ? "" : dozeLoop(R, half)}
+    el.innerHTML = `<svg viewBox="${f1(x - half)} ${f1(y - half)} ${half * 2} ${half * 2}" aria-hidden="true" class="fw-sl-base"><g class="fw-sleep-map"></g></svg><svg viewBox="${f1(x - half)} ${f1(y - half)} ${half * 2} ${half * 2}" aria-hidden="true"><g class="fw-sleep-map fw-sl-live"></g></svg>${still() ? "" : dozeLoop(R, half)}
       <p class="fw-sleep-hint">Tap to wake</p><div class="fw-sleep-info"></div><p class="fw-sleep-clock"></p>`;
     const wake = (e) => { e.preventDefault(); dozeStop(); };
     el.addEventListener("click", wake);
@@ -321,7 +321,11 @@
   function dozeUpdate(s, v) {
     const { el, node } = doze, i = node;
     const svg = mapSvg(s, v), inner = svg.slice(svg.indexOf(">", svg.indexOf("<svg")) + 1, svg.lastIndexOf("</svg>"));
-    el.querySelector(".fw-sleep-map").innerHTML = inner;
+    // Two layers: the still part (stars, territory with its blur, rings, rims) is painted once and kept;
+    // only the top part (lines, nodes, marks), which has the live animations, is repainted as they run.
+    const [base, live] = inner.split("<!--fw-split-->"), defs = base.slice(base.indexOf("<defs>"), base.lastIndexOf("</defs>") + 7);
+    if (doze.base !== base) el.querySelector(".fw-sl-base .fw-sleep-map").innerHTML = doze.base = base;
+    el.querySelector(".fw-sl-live").innerHTML = defs + live;
     const foe = s.own[i] === "f", col = foe ? v.colOf(i) : OURS, fall = v.toFall(i);
     el.style.setProperty("--doze", col);
     const lines = [
@@ -620,7 +624,7 @@
       <g clip-path="url(#fw-disc)">${terr}<rect width="1000" height="1000" fill="url(#fw-scan)"/></g>
       <g fill="none" stroke="${OURS}" stroke-opacity=".08">${STATIC.rings}</g><g stroke="${OURS}">${STATIC.ticks}</g>
       <circle cx="500" cy="500" r="${RIM}" fill="none" stroke="${OURS}" stroke-opacity=".35" stroke-width="1.5"/>${STATIC.compass}
-      ${wedges}${arcs.map((a) => `<text class="fw-arc" fill="${a.color}" pointer-events="bounding-box" data-act="frontinfo" data-f="${esc(a.fid)}" role="button" tabindex="0" aria-label="About ${esc(a.name)}"><textPath href="#${esc(a.id)}" startOffset="50%" text-anchor="middle">${esc(a.label)}</textPath></text>`).join("")}
+      ${wedges}<!--fw-split-->${arcs.map((a) => `<text class="fw-arc" fill="${a.color}" pointer-events="bounding-box" data-act="frontinfo" data-f="${esc(a.fid)}" role="button" tabindex="0" aria-label="About ${esc(a.name)}"><textPath href="#${esc(a.id)}" startOffset="50%" text-anchor="middle">${esc(a.label)}</textPath></text>`).join("")}
       ${edges}${nodes}${hq}${marks}${counts}${pick}
     </svg></section>`;
   }
