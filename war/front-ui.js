@@ -99,17 +99,15 @@
     const focus = document.activeElement?.id;
     const { s, waiting } = state();
     const A = ui.admin;
-    if (!s && !A) {
-      box.innerHTML = `<div class="fw"><p class="note">No war is on right now. Stand by.</p>${adminFooter()}</div>`;
-      return;
-    }
-    const v = s ? view(s, A) : null;
+    // before the first war the map still shows: an empty board, all ours, with no fronts
+    const shown = s ?? Object.assign(W.blank(Date.now(), { fronts: [{ id: "none", name: "", on: false }] }), { war: "off", feed: [], fronts: [], never: true });
+    const v = view(shown, A);
     box.innerHTML = `<div class="fw" style="--acc:${v?.accent ?? OURS}">
       <header class="fw-head"><div><p class="k slash">Galactic war</p><h2 class="fw-title">The War</h2></div>
         ${v ? `<div class="row"><p class="k">${esc(v.clock)}</p><p class="k">${A ? "You hold" : "We hold"} <b class="w">${v.hold}</b></p><p class="k" style="--hl:${A ? RED : OURS}">${A ? "Enemy banked" : "Player pool"} <b>${v.pool}</b></p>${waiting ? `<p class="k" style="--hl:${EDIT}"><b>${waiting} move${waiting > 1 ? "s" : ""} sending</b></p>` : ""}</div>` : ""}</header>
-      ${v ? nowBox(v) : `<section class="hud pad"><p class="k slash">Right now</p><h3 class="h">No war running</h3></section>`}
+      ${nowBox(v)}
       ${A ? adminPanel(s, v) : ""}
-      ${v ? mapSvg(s, v) + selPanel(s, v, A) + logPanel(s) : ""}
+      ${mapSvg(shown, v) + selPanel(shown, v, A) + (s ? logPanel(s) : "")}
       ${adminFooter()}
     </div>`;
     if (focus) document.getElementById(focus)?.focus({ preventScroll: true });
@@ -155,7 +153,7 @@
     const day = Math.floor((s.now - s.started) / 86400000) + 1, t = new Date(s.now);
     return {
       s, A, ids, FR, fn, fc, reg, colOf, open, orderAt, rate, toFall, need, touching, border, heals, objText, accent, now,
-      clock: s.war === "on" ? `Day ${day} · ${t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}${s.paused ? " · paused" : ""}` : "War over",
+      clock: s.never ? "No war yet" : s.war === "on" ? `Day ${day} · ${t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}${s.paused ? " · paused" : ""}` : "War over",
       hold: A ? `${s.own.filter((o) => o === "f").length}/${N.length}` : `${s.own.filter((o) => o === "u").length}/${N.length}`,
       pool: A ? FR.reduce((n, f) => n + W.spare(s, f.id), 0) : s.troops
     };
